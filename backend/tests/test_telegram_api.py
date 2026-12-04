@@ -30,7 +30,7 @@ async def test_connect_returns_phone_code_hash(
 ):
     """connect endpoint returns the phone_code_hash produced by connect_telegram."""
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(return_value="hash_abc123"),
     ):
         response = await client.post(
@@ -52,7 +52,7 @@ async def test_connect_strips_whitespace_from_phone(
 ):
     """connect endpoint strips leading/trailing whitespace from the phone number."""
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(return_value="hash_stripped"),
     ) as mock_connect:
         response = await client.post(
@@ -102,7 +102,7 @@ async def test_connect_telegram_error_returns_502(
 ):
     """connect endpoint returns 502 when the Telegram integration raises an exception."""
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(side_effect=RuntimeError("Telegram service unavailable")),
     ):
         response = await client.post(
@@ -137,7 +137,7 @@ async def test_verify_returns_connected_true(
 ):
     """verify endpoint returns connected:True on successful OTP verification."""
     with patch(
-        "app.integrations.telegram.verify_telegram",
+        "app.telegram.client.verify_telegram",
         new=AsyncMock(return_value=None),
     ):
         response = await client.post(
@@ -163,7 +163,7 @@ async def test_verify_passes_correct_args_to_integration(
 ):
     """verify endpoint passes stripped phone and code to verify_telegram."""
     with patch(
-        "app.integrations.telegram.verify_telegram",
+        "app.telegram.client.verify_telegram",
         new=AsyncMock(return_value=None),
     ) as mock_verify:
         await client.post(
@@ -204,7 +204,7 @@ async def test_verify_telegram_error_returns_400(
 ):
     """verify endpoint returns 400 when the Telegram integration raises an exception."""
     with patch(
-        "app.integrations.telegram.verify_telegram",
+        "app.telegram.client.verify_telegram",
         new=AsyncMock(side_effect=ValueError("Invalid OTP code")),
     ):
         response = await client.post(
@@ -255,8 +255,8 @@ async def test_sync_telegram_dispatches_task(
     headers = {"Authorization": f"Bearer {token}"}
 
     with (
-        patch("app.services.tasks.sync_telegram_chats_for_user") as mock_chats,
-        patch("app.services.tasks.sync_telegram_notify") as mock_notify,
+        patch("app.tasks.registry.sync_telegram_chats_for_user") as mock_chats,
+        patch("app.tasks.registry.sync_telegram_notify") as mock_notify,
         patch("celery.chain") as mock_chain,
     ):
         mock_chain.return_value.apply_async.return_value = None
@@ -393,7 +393,7 @@ async def test_common_groups_force_bypasses_cache(
 
     with patch("app.core.redis.get_redis", return_value=fake_redis), \
          patch(
-             "app.services.telegram_service.get_common_groups_cached",
+             "app.telegram.service.get_common_groups_cached",
              new=AsyncMock(return_value=fresh_groups),
          ) as mock_fetch:
         response = await client.get(
@@ -439,8 +439,8 @@ async def test_sync_telegram_dispatches_even_with_valid_session(
     headers = {"Authorization": f"Bearer {token}"}
 
     with (
-        patch("app.services.tasks.sync_telegram_chats_for_user"),
-        patch("app.services.tasks.sync_telegram_notify"),
+        patch("app.tasks.registry.sync_telegram_chats_for_user"),
+        patch("app.tasks.registry.sync_telegram_notify"),
         patch("celery.chain") as mock_chain,
     ):
         mock_chain.return_value.apply_async.return_value = None

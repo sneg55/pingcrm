@@ -1,9 +1,9 @@
-"""Unit tests for app.services.task_jobs.gmail.
+"""Unit tests for app.google.gmail_tasks.
 
 These tests exercise the lifted ``_sync_gmail`` / ``_collect_gmail_user_ids``
 coroutines against a real Postgres test database (via the conftest ``db``
 fixture). The external integration boundary
-(``app.integrations.gmail.sync_gmail_for_user``) is mocked at the
+(``app.google.gmail.sync_gmail_for_user``) is mocked at the
 ``task_jobs.gmail`` module level so we cover orchestration logic —
 user lookup, sync history, scoring, identity resolution — without hitting
 Gmail.
@@ -26,7 +26,7 @@ from app.constants import Provider
 from app.models.contact import Contact
 from app.models.sync_event import SyncEvent
 from app.models.user import User
-from app.services.task_jobs.gmail import (
+from app.google.gmail_tasks import (
     _collect_gmail_user_ids,
     _sync_gmail,
     sync_gmail_all,
@@ -56,7 +56,7 @@ async def test_sync_gmail_records_history_and_returns_count(
 ):
     """Successful sync records a completed SyncEvent and returns the new-count."""
     with patch(
-        "app.services.task_jobs.gmail._gmail_sync",
+        "app.google.gmail_tasks._gmail_sync",
         new=AsyncMock(return_value=3),
     ) as mock_sync:
         result = await _sync_gmail(db, test_user.id)
@@ -84,15 +84,15 @@ async def test_sync_gmail_zero_new_skips_scoring_and_merge(
     be skipped (saves a round-trip on quiet syncs)."""
     with (
         patch(
-            "app.services.task_jobs.gmail._gmail_sync",
+            "app.google.gmail_tasks._gmail_sync",
             new=AsyncMock(return_value=0),
         ),
         patch(
-            "app.services.task_jobs.gmail.calculate_score",
+            "app.google.gmail_tasks.calculate_score",
             new=AsyncMock(return_value=42),
         ) as mock_score,
         patch(
-            "app.services.task_jobs.gmail.find_deterministic_matches",
+            "app.google.gmail_tasks.find_deterministic_matches",
             new=AsyncMock(return_value=[]),
         ) as mock_dedup,
     ):
@@ -128,15 +128,15 @@ async def test_sync_gmail_rescores_contacts_with_interactions(
 
     with (
         patch(
-            "app.services.task_jobs.gmail._gmail_sync",
+            "app.google.gmail_tasks._gmail_sync",
             new=AsyncMock(return_value=2),
         ),
         patch(
-            "app.services.task_jobs.gmail.calculate_score",
+            "app.google.gmail_tasks.calculate_score",
             new=AsyncMock(return_value=10),
         ) as mock_score,
         patch(
-            "app.services.task_jobs.gmail.find_deterministic_matches",
+            "app.google.gmail_tasks.find_deterministic_matches",
             new=AsyncMock(return_value=[]),
         ),
     ):
@@ -164,15 +164,15 @@ async def test_sync_gmail_score_recalc_failure_is_logged_not_fatal(
 
     with (
         patch(
-            "app.services.task_jobs.gmail._gmail_sync",
+            "app.google.gmail_tasks._gmail_sync",
             new=AsyncMock(return_value=1),
         ),
         patch(
-            "app.services.task_jobs.gmail.calculate_score",
+            "app.google.gmail_tasks.calculate_score",
             new=AsyncMock(side_effect=RuntimeError("scoring broke")),
         ),
         patch(
-            "app.services.task_jobs.gmail.find_deterministic_matches",
+            "app.google.gmail_tasks.find_deterministic_matches",
             new=AsyncMock(return_value=[]),
         ),
     ):
@@ -190,11 +190,11 @@ async def test_sync_gmail_invokes_auto_merge_when_new_interactions(
     auto-collapses duplicate contacts produced by mail-import flows."""
     with (
         patch(
-            "app.services.task_jobs.gmail._gmail_sync",
+            "app.google.gmail_tasks._gmail_sync",
             new=AsyncMock(return_value=1),
         ),
         patch(
-            "app.services.task_jobs.gmail.find_deterministic_matches",
+            "app.google.gmail_tasks.find_deterministic_matches",
             new=AsyncMock(return_value=["fake-match"]),
         ) as mock_dedup,
     ):
@@ -211,11 +211,11 @@ async def test_sync_gmail_auto_merge_failure_is_logged_not_fatal(
     ok — dedup is best-effort and runs at the very end of the flow."""
     with (
         patch(
-            "app.services.task_jobs.gmail._gmail_sync",
+            "app.google.gmail_tasks._gmail_sync",
             new=AsyncMock(return_value=1),
         ),
         patch(
-            "app.services.task_jobs.gmail.find_deterministic_matches",
+            "app.google.gmail_tasks.find_deterministic_matches",
             new=AsyncMock(side_effect=RuntimeError("dedup broke")),
         ),
     ):
@@ -236,7 +236,7 @@ async def test_sync_gmail_integration_error_records_failure_and_reraises(
     """If the Gmail integration raises, ``record_sync_failure`` is committed
     before the exception propagates so Celery can retry."""
     with patch(
-        "app.services.task_jobs.gmail._gmail_sync",
+        "app.google.gmail_tasks._gmail_sync",
         new=AsyncMock(side_effect=RuntimeError("gmail boom")),
     ):
         with pytest.raises(RuntimeError, match="gmail boom"):
@@ -287,10 +287,10 @@ def test_sync_gmail_for_user_runs_wrapper_and_returns_impl_result():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.gmail._sync_gmail",
+            "app.google.gmail_tasks._sync_gmail",
             new=AsyncMock(return_value={"status": "ok", "new_interactions": 5}),
         ),
-        patch("app.services.task_jobs.gmail.task_session") as mock_session,
+        patch("app.google.gmail_tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -308,10 +308,10 @@ def test_sync_gmail_for_user_retries_on_failure():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.gmail._sync_gmail",
+            "app.google.gmail_tasks._sync_gmail",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
-        patch("app.services.task_jobs.gmail.task_session") as mock_session,
+        patch("app.google.gmail_tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -331,12 +331,12 @@ def test_sync_gmail_for_user_does_not_notify_when_retries_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.gmail._sync_gmail",
+            "app.google.gmail_tasks._sync_gmail",
             new=AsyncMock(side_effect=RuntimeError("boom")),
         ),
-        patch("app.services.task_jobs.gmail.task_session") as mock_session,
+        patch("app.google.gmail_tasks.task_session") as mock_session,
         patch(
-            "app.services.task_jobs.common.notify_sync_failure"
+            "app.tasks.common.notify_sync_failure"
         ) as mock_notify,
     ):
         cm = AsyncMock()
@@ -358,12 +358,12 @@ def test_sync_gmail_all_enqueues_one_task_per_user_id():
     fake_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
     with (
         patch(
-            "app.services.task_jobs.gmail._collect_gmail_user_ids",
+            "app.google.gmail_tasks._collect_gmail_user_ids",
             new=AsyncMock(return_value=fake_ids),
         ),
-        patch("app.services.task_jobs.gmail.task_session") as mock_session,
+        patch("app.google.gmail_tasks.task_session") as mock_session,
         patch(
-            "app.services.task_jobs.gmail.sync_gmail_for_user.delay",
+            "app.google.gmail_tasks.sync_gmail_for_user.delay",
         ) as mock_delay,
     ):
         cm = AsyncMock()
@@ -383,12 +383,12 @@ def test_sync_gmail_all_empty_user_list_is_noop():
     """Empty user list yields ``queued: 0`` and no .delay() calls."""
     with (
         patch(
-            "app.services.task_jobs.gmail._collect_gmail_user_ids",
+            "app.google.gmail_tasks._collect_gmail_user_ids",
             new=AsyncMock(return_value=[]),
         ),
-        patch("app.services.task_jobs.gmail.task_session") as mock_session,
+        patch("app.google.gmail_tasks.task_session") as mock_session,
         patch(
-            "app.services.task_jobs.gmail.sync_gmail_for_user.delay",
+            "app.google.gmail_tasks.sync_gmail_for_user.delay",
         ) as mock_delay,
     ):
         cm = AsyncMock()

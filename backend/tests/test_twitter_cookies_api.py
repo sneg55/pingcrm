@@ -22,7 +22,7 @@ async def test_post_cookies_sets_status_connected_when_whoami_succeeds(
     async def _fake_verify(a, c):
         return True
 
-    monkeypatch.setattr("app.api.twitter_cookies.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.cookies_api.verify_cookies", _fake_verify)
 
     resp = await client.post(
         "/api/v1/integrations/twitter/cookies",
@@ -49,7 +49,7 @@ async def test_post_cookies_sets_status_expired_when_whoami_fails(
     async def _fake_verify(a, c):
         return False
 
-    monkeypatch.setattr("app.api.twitter_cookies.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.cookies_api.verify_cookies", _fake_verify)
 
     resp = await client.post(
         "/api/v1/integrations/twitter/cookies",
@@ -113,7 +113,7 @@ async def test_post_cookies_accepts_extension_audience_token(
     async def _fake_verify(a, c):
         return True
 
-    monkeypatch.setattr("app.api.twitter_cookies.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.cookies_api.verify_cookies", _fake_verify)
 
     from datetime import UTC, datetime
     token = jwt.encode(

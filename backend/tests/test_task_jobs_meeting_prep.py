@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.meeting_prep.
+"""Unit tests for app.meeting_prep.tasks.
 
 These tests exercise the lifted ``_scan_meeting_preps`` coroutine against a real
 Postgres test database (via the conftest ``db`` fixture). The external boundary
@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.google_account import GoogleAccount
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.task_jobs.meeting_prep import (
+from app.meeting_prep.tasks import (
     _scan_meeting_preps,
     scan_meeting_preps,
 )
@@ -90,7 +90,7 @@ async def test_skips_user_when_meeting_prep_disabled(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+        "app.meeting_prep.tasks.get_upcoming_meetings",
         new=AsyncMock(return_value=[]),
     ) as mock_meetings:
         result = await _scan_meeting_preps(db, _fake_redis())
@@ -113,7 +113,7 @@ async def test_default_meeting_prep_enabled_is_true(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+        "app.meeting_prep.tasks.get_upcoming_meetings",
         new=AsyncMock(return_value=[]),
     ) as mock_meetings:
         result = await _scan_meeting_preps(db, _fake_redis())
@@ -138,15 +138,15 @@ async def test_dedup_skips_meeting_already_seen(
     meeting = _meeting()
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "X"}]),
         ) as mock_brief,
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=True,
         ) as mock_send,
     ):
@@ -171,11 +171,11 @@ async def test_skips_meeting_with_no_contact_ids(
     meeting = _meeting(contact_ids=[])
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[]),
         ) as mock_brief,
     ):
@@ -196,15 +196,15 @@ async def test_skips_meeting_when_brief_is_empty(
     meeting = _meeting()
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=True,
         ) as mock_send,
     ):
@@ -236,23 +236,23 @@ async def test_sends_prep_email_via_google_account_row(
     meeting = _meeting()
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "Alice"}]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.generate_talking_points",
+            "app.meeting_prep.tasks.generate_talking_points",
             new=AsyncMock(return_value="- talk"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.compose_prep_email",
+            "app.meeting_prep.tasks.compose_prep_email",
             return_value=("Subject", "<p>HTML</p>"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=True,
         ) as mock_send,
     ):
@@ -281,23 +281,23 @@ async def test_sends_via_legacy_token_when_no_google_account_row(
     meeting = _meeting()
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "Alice"}]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.generate_talking_points",
+            "app.meeting_prep.tasks.generate_talking_points",
             new=AsyncMock(return_value=""),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.compose_prep_email",
+            "app.meeting_prep.tasks.compose_prep_email",
             return_value=("Subject", "<p>HTML</p>"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=True,
         ) as mock_send,
     ):
@@ -322,23 +322,23 @@ async def test_auth_error_writes_notification_and_breaks_for_user(
     m2 = _meeting(event_id="e2")
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[m1, m2]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "Alice"}]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.generate_talking_points",
+            "app.meeting_prep.tasks.generate_talking_points",
             new=AsyncMock(return_value=""),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.compose_prep_email",
+            "app.meeting_prep.tasks.compose_prep_email",
             return_value=("Subject", "<p>HTML</p>"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value="auth_error",
         ) as mock_send,
     ):
@@ -373,23 +373,23 @@ async def test_send_email_failure_counts_as_error(
     meeting = _meeting()
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[meeting]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "Alice"}]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.generate_talking_points",
+            "app.meeting_prep.tasks.generate_talking_points",
             new=AsyncMock(return_value=""),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.compose_prep_email",
+            "app.meeting_prep.tasks.compose_prep_email",
             return_value=("Subject", "<p>HTML</p>"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=False,
         ),
     ):
@@ -424,23 +424,23 @@ async def test_multiple_users_aggregated_counts(
 
     with (
         patch(
-            "app.services.task_jobs.meeting_prep.get_upcoming_meetings",
+            "app.meeting_prep.tasks.get_upcoming_meetings",
             new=AsyncMock(return_value=[_meeting()]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.build_prep_brief",
+            "app.meeting_prep.tasks.build_prep_brief",
             new=AsyncMock(return_value=[{"name": "Alice"}]),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.generate_talking_points",
+            "app.meeting_prep.tasks.generate_talking_points",
             new=AsyncMock(return_value=""),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.compose_prep_email",
+            "app.meeting_prep.tasks.compose_prep_email",
             return_value=("S", "<p>H</p>"),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.send_email",
+            "app.meeting_prep.tasks.send_email",
             return_value=True,
         ) as mock_send,
     ):
@@ -460,14 +460,14 @@ def test_scan_meeting_preps_celery_wrapper_runs_runner_and_returns_dict():
     fake_result = {"sent": 3, "skipped": 1, "errors": 0}
     with (
         patch(
-            "app.services.task_jobs.meeting_prep._scan_meeting_preps",
+            "app.meeting_prep.tasks._scan_meeting_preps",
             new=AsyncMock(return_value=fake_result),
         ) as mock_impl,
         patch(
-            "app.services.task_jobs.meeting_prep.task_session"
+            "app.meeting_prep.tasks.task_session"
         ) as mock_session,
         patch(
-            "app.services.task_jobs.meeting_prep._redis.from_url"
+            "app.meeting_prep.tasks._redis.from_url"
         ) as mock_redis_factory,
     ):
         cm = AsyncMock()
@@ -491,14 +491,14 @@ def test_scan_meeting_preps_retries_on_impl_failure():
     """When the impl raises, the wrapper logs and calls self.retry()."""
     with (
         patch(
-            "app.services.task_jobs.meeting_prep._scan_meeting_preps",
+            "app.meeting_prep.tasks._scan_meeting_preps",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
         patch(
-            "app.services.task_jobs.meeting_prep.task_session"
+            "app.meeting_prep.tasks.task_session"
         ) as mock_session,
         patch(
-            "app.services.task_jobs.meeting_prep._redis.from_url",
+            "app.meeting_prep.tasks._redis.from_url",
             return_value=MagicMock(),
         ),
     ):
@@ -519,6 +519,6 @@ def test_scan_meeting_preps_retries_on_impl_failure():
 def test_task_registered_in_tasks_module():
     """The Celery task is re-exported from app.services.tasks so the worker
     discovers it."""
-    from app.services.tasks import scan_meeting_preps as tsk
+    from app.tasks.registry import scan_meeting_preps as tsk
     assert callable(tsk)
     assert tsk.name == "app.services.tasks.scan_meeting_preps"

@@ -6,56 +6,18 @@ description: "PingCRM's technical architecture: FastAPI backend, PostgreSQL, Red
 
 # Technical Architecture
 
-## Dependency Layers
+## Code Layout
 
-```
-┌─────────────┐
-│   Frontend  │  Next.js + React
-├─────────────┤
-│  API Layer  │  FastAPI routes (thin handlers)
-├─────────────┤
-│  Services   │  Business logic, follow-up engine, scoring
-├─────────────┤
-│Integrations │  Gmail, Telegram, Twitter, LinkedIn, Apollo
-├─────────────┤
-│   Models    │  SQLAlchemy ORM + Pydantic schemas
-├─────────────┤
-│    Core     │  Config, auth, database, Redis, logging
-└─────────────┘
-```
+The backend is organized by feature. Each feature package under `backend/app/` holds everything about that feature: its routes (`api.py`), its external client, its business logic and its Celery tasks (`tasks.py`). Code shared by every feature sits in four packages:
 
-### Allowed Import Direction
+| Package | Responsibility |
+|---|---|
+| `core/` | Config, auth, database, Redis, logging, middleware, Celery app, static file paths |
+| `constants/` | `Provider` enum and the `ErrorId` registry |
+| `models/` | SQLAlchemy models (shared because features join across each other's tables) |
+| `schemas/` | Pydantic schemas shared across features |
 
-- `api/` → `services/` → `integrations/` → `models/` → `core/`
-- Never: `integrations/` → `api/` or `services/` → `api/`
-
-### Module Ownership
-
-| Directory | Responsibility |
-|-----------|---------------|
-| `api/` | HTTP request handling, validation, response formatting |
-| `services/` | Business logic, orchestration, no HTTP concerns |
-| `integrations/` | External API clients, protocol adapters |
-| `models/` | Database schema, relationships |
-| `schemas/` | Pydantic request/response models |
-| `core/` | Cross-cutting: config, auth, database, logging, middleware |
-| `task_jobs/` | Celery task definitions, organized by domain |
-
-### Key Files by Size
-
-| File | Lines | Role |
-|------|-------|------|
-| `integrations/telegram.py` | ~300 | Telegram DM/bio sync |
-| `integrations/telegram_transport.py` | ~85 | Telethon client lifecycle |
-| `integrations/telegram_helpers.py` | ~150 | Contact resolution helpers |
-| `integrations/telegram_groups.py` | ~250 | Group member sync |
-| `integrations/twitter.py` | ~470 | Twitter bio and activity polling, OAuth token refresh |
-| `integrations/twitter_dms.py` | ~435 | Twitter DM sync |
-| `integrations/twitter_auth.py` | ~200 | OAuth 2.0 PKCE token management |
-| `services/followup_engine.py` | ~490 | AI follow-up suggestion generation |
-| `services/scoring.py` | ~220 | Relationship score calculation |
-
-Telegram sync logic is also split across `telegram_bio_sync.py`, `telegram_chat_sync.py`, and `telegram_chat_batch.py`.
+Celery tasks are defined in each feature's `tasks.py` and registered by re-export from `app/tasks/registry.py`, which is the module the worker loads. Task names keep the stable `app.services.tasks.<name>` form regardless of where a task is defined.
 
 ---
 
@@ -94,36 +56,36 @@ The backend also talks to the Gmail and Google Calendar APIs (OAuth), Telegram M
 
 ## Backend Architecture
 
-The FastAPI application lives under `backend/app/` and follows a layered structure:
-
 ```
 backend/app/
-├── main.py              # FastAPI app, CORS, middleware, router mounting, MCP mount
-├── api/                 # Route handlers (REST endpoints)
-│   ├── contacts_routes/ # Contacts: CRUD, imports, sync, taxonomy, messaging
-│   ├── interactions.py  # Interaction timeline
-│   ├── suggestions.py   # Follow-up suggestions, snooze, dismiss
-│   ├── identity.py      # Identity resolution scan, review, merge
-│   ├── organizations.py # Company records and stats
-│   ├── notifications.py # In-app notification feed
-│   ├── auth.py          # Login, register
-│   ├── auth_google.py   # Google OAuth connect and callback
-│   ├── telegram.py      # Connect, sync, send messages
-│   ├── twitter.py       # OAuth PKCE flow, polling
-│   ├── twitter_cookies.py # Per-user Bird CLI cookies
-│   ├── whatsapp.py      # WhatsApp sidecar session and sync
-│   ├── map.py           # Contact map data
-│   ├── sync_history.py  # Sync run history
-│   ├── version.py       # Update check
-│   ├── linkedin.py      # Extension data push (profiles + messages)
-│   ├── extension.py     # Chrome extension pairing
-│   ├── activity.py      # Recent activity feed
-│   └── settings.py      # User preferences
-├── models/              # SQLAlchemy 2.x async ORM models
-├── schemas/             # Pydantic request/response schemas
-├── services/            # Business logic layer
-├── integrations/        # Third-party API clients
-└── core/                # Config, auth, database, encryption, Redis
+├── main.py           # FastAPI app, CORS, middleware, router mounting, MCP mount
+├── contacts/         # Contacts API (routes/: CRUD, imports, sync, taxonomy, messaging), import, search, resolver, Apollo enrichment
+├── interactions/     # Interaction timeline
+├── followups/        # Suggestions API, two-pool engine, message composer, event classifier, digests
+├── identity/         # Duplicate-contact scan, scoring, merge
+├── organizations/    # Company records, duplicates, logos, org identity resolution
+├── meeting_prep/     # Pre-meeting briefs from Calendar events
+├── scoring/          # Relationship score and its scheduled recalculation
+├── tagging/          # LLM auto-tagging
+├── notifications/    # In-app notification feed and digest email
+├── google/           # Google OAuth, Gmail, Calendar, Google Contacts
+├── telegram/         # Telethon transport, chat/group/bio sync, sending
+├── twitter/          # OAuth PKCE, DMs, Bird CLI cookies, mentions, replies, bios
+├── linkedin/         # Extension data push, connection and message imports
+├── whatsapp/         # Sidecar session and sync
+├── meta/             # Facebook Messenger and Instagram DM push from the extension
+├── geocoding/        # Mapbox geocoding and contact map data
+├── sync/             # Sync history, progress, field-merge helpers
+├── extension/        # Chrome extension pairing
+├── activity/         # Recent activity feed
+├── settings/         # User preferences
+├── version/          # Update check
+├── auth/             # Login, register
+├── tasks/            # Celery registry and shared task helpers
+├── models/           # SQLAlchemy 2.x async ORM models
+├── schemas/          # Pydantic request/response schemas
+├── constants/        # Provider enum, ErrorId registry
+└── core/             # Config, auth, database, encryption, Redis
 ```
 
 ### API Response Envelope
@@ -151,21 +113,21 @@ async def get_contact(contact_id: uuid.UUID, db: AsyncSession = Depends(get_db))
     return Envelope(data=contact)
 ```
 
-### Services Layer
+### Main Services
 
 | Service | Responsibility |
 |---|---|
-| `followup_engine` | Two-pool suggestion generator (Pool A: active relationships, Pool B: dormant revival; candidate selection lives in `followup_pools`) |
-| `identity_resolution` | Tier 1 deterministic + Tier 2 probabilistic duplicate detection and merge |
-| `scoring` | Relationship score calculation (0-10 scale) |
-| `meeting_prep` | Pre-meeting briefs built from Calendar events |
-| `event_classifier` | LLM-based classification of tweets and bio changes into structured events |
-| `message_composer` | Context-aware AI draft generation with tone matching |
-| `auto_tagger` | LLM-driven contact tagging with taxonomy management |
-| `organization_service` | Company grouping, domain extraction, stats materialized view |
-| `contact_search` | Case-insensitive substring search across contact names, company, title, handles, and interaction text |
-| `telegram_service` | Higher-level Telegram orchestration with caching |
-| `bio_refresh` | Twitter/Telegram bio change detection and tracking |
+| `followups/engine` | Two-pool suggestion generator (Pool A: active relationships, Pool B: dormant revival; candidate selection lives in `followups/pools`) |
+| `identity/resolution` | Tier 1 deterministic + Tier 2 probabilistic duplicate detection and merge |
+| `scoring/service` | Relationship score calculation (0-10 scale) |
+| `meeting_prep/service` | Pre-meeting briefs built from Calendar events |
+| `followups/event_classifier` | LLM-based classification of tweets and bio changes into structured events |
+| `followups/composer` | Context-aware AI draft generation with tone matching |
+| `tagging/auto_tagger` | LLM-driven contact tagging with taxonomy management |
+| `organizations/service` | Company grouping, domain extraction, stats materialized view |
+| `contacts/search` | Case-insensitive substring search across contact names, company, title, handles, and interaction text |
+| `telegram/service` | Higher-level Telegram orchestration with caching |
+| `contacts/bio_refresh` | Twitter/Telegram bio change detection and tracking |
 
 ### Integrations
 

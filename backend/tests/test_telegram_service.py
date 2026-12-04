@@ -1,4 +1,4 @@
-"""Tests for app/services/telegram_service.py."""
+"""Tests for app/telegram/service.py."""
 from __future__ import annotations
 
 import sys
@@ -22,14 +22,14 @@ from app.models.user import User
 def _install_telegram_stub(fake_groups=None):
     """Inject a stub module into sys.modules so lazy imports inside the service
     pick it up without touching real Telethon/MTProto code."""
-    stub = types.ModuleType("app.integrations.telegram")
+    stub = types.ModuleType("app.telegram.client")
     stub.fetch_common_groups = AsyncMock(return_value=(fake_groups if fake_groups is not None else [], None))
-    sys.modules["app.integrations.telegram"] = stub
+    sys.modules["app.telegram.client"] = stub
     return stub
 
 
 def _remove_telegram_stub():
-    sys.modules.pop("app.integrations.telegram", None)
+    sys.modules.pop("app.telegram.client", None)
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +86,7 @@ async def test_cache_miss_calls_fetch_and_persists(
 
     stub = _install_telegram_stub(fake_groups)
     try:
-        from app.services.telegram_service import get_common_groups_cached
+        from app.telegram.service import get_common_groups_cached
         result = await get_common_groups_cached(contact, user, db)
     finally:
         _remove_telegram_stub()
@@ -115,7 +115,7 @@ async def test_cache_hit_returns_cached_data_without_fetch(
 
     stub = _install_telegram_stub([])
     try:
-        from app.services.telegram_service import get_common_groups_cached
+        from app.telegram.service import get_common_groups_cached
         result = await get_common_groups_cached(contact, user, db)
     finally:
         _remove_telegram_stub()
@@ -139,7 +139,7 @@ async def test_stale_cache_triggers_refresh(
 
     stub = _install_telegram_stub(new_groups)
     try:
-        from app.services.telegram_service import get_common_groups_cached
+        from app.telegram.service import get_common_groups_cached
         result = await get_common_groups_cached(contact, user, db)
     finally:
         _remove_telegram_stub()
@@ -162,7 +162,7 @@ async def test_cache_boundary_exactly_24h_triggers_refresh(
 
     stub = _install_telegram_stub([])
     try:
-        from app.services.telegram_service import get_common_groups_cached
+        from app.telegram.service import get_common_groups_cached
         result = await get_common_groups_cached(contact, user, db)
     finally:
         _remove_telegram_stub()
@@ -182,7 +182,7 @@ async def test_groups_fetched_at_updated_after_refresh(
 
     stub = _install_telegram_stub([])
     try:
-        from app.services.telegram_service import get_common_groups_cached
+        from app.telegram.service import get_common_groups_cached
         await get_common_groups_cached(contact, user, db)
     finally:
         _remove_telegram_stub()

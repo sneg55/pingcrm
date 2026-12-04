@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.follow_up import FollowUpSuggestion
 from app.models.user import User
-from app.services.follow_up_dismissal import dismiss_outdated_pending_suggestions
+from app.followups.dismissal import dismiss_outdated_pending_suggestions
 
 
 def _contact(

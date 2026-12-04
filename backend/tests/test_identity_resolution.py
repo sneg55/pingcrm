@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact
 from app.models.user import User
-from app.services.identity_resolution import (
+from app.identity.resolution import (
     _levenshtein,
     _names_similar,
     _normalize_phone,

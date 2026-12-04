@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.whatsapp.
+"""Unit tests for app.whatsapp.tasks.
 
 These tests exercise the lifted ``_sync_whatsapp_backfill`` /
 ``_check_whatsapp_sessions`` coroutines against a real Postgres test database
@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.notification import Notification
 from app.models.sync_event import SyncEvent
 from app.models.user import User
-from app.services.task_jobs.whatsapp import (
+from app.whatsapp.tasks import (
     _check_whatsapp_sessions,
     _sync_whatsapp_backfill,
     check_whatsapp_sessions,
@@ -91,7 +91,7 @@ async def test_backfill_happy_path_messages_imported_key(
 
     payload = {"messages_imported": 42, "extra": "stuff"}
     with patch(
-        "app.services.task_jobs.whatsapp.trigger_backfill",
+        "app.whatsapp.tasks.trigger_backfill",
         new=AsyncMock(return_value=payload),
     ) as mock_trigger:
         result = await _sync_whatsapp_backfill(db, test_user.id)
@@ -118,7 +118,7 @@ async def test_backfill_falls_back_to_total_key(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.whatsapp.trigger_backfill",
+        "app.whatsapp.tasks.trigger_backfill",
         new=AsyncMock(return_value={"total": 7}),
     ):
         result = await _sync_whatsapp_backfill(db, test_user.id)
@@ -138,7 +138,7 @@ async def test_backfill_defaults_count_to_zero_when_neither_key_present(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.whatsapp.trigger_backfill",
+        "app.whatsapp.tasks.trigger_backfill",
         new=AsyncMock(return_value={}),
     ):
         result = await _sync_whatsapp_backfill(db, test_user.id)
@@ -161,7 +161,7 @@ async def test_backfill_sidecar_failure_records_failure_and_reraises(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.whatsapp.trigger_backfill",
+        "app.whatsapp.tasks.trigger_backfill",
         new=AsyncMock(side_effect=RuntimeError("sidecar down")),
     ):
         with pytest.raises(RuntimeError, match="sidecar down"):
@@ -182,7 +182,7 @@ async def test_backfill_sidecar_failure_records_failure_and_reraises(
 async def test_check_sessions_no_connected_users(db: AsyncSession, test_user: User):
     """When nobody has whatsapp_connected=True, checked=0 and dead=0."""
     with patch(
-        "app.services.task_jobs.whatsapp.get_status",
+        "app.whatsapp.tasks.get_status",
         new=AsyncMock(return_value="connected"),
     ) as mock_status:
         result = await _check_whatsapp_sessions(db)
@@ -198,7 +198,7 @@ async def test_check_sessions_all_connected(db: AsyncSession, user_factory):
     u2 = await user_factory(whatsapp_connected=True)
 
     with patch(
-        "app.services.task_jobs.whatsapp.get_status",
+        "app.whatsapp.tasks.get_status",
         new=AsyncMock(return_value="connected"),
     ) as mock_status:
         result = await _check_whatsapp_sessions(db)
@@ -227,7 +227,7 @@ async def test_check_sessions_dead_session_flips_flag_and_notifies(
         return "disconnected" if uid == str(dead.id) else "connected"
 
     with patch(
-        "app.services.task_jobs.whatsapp.get_status",
+        "app.whatsapp.tasks.get_status",
         new=AsyncMock(side_effect=fake_status),
     ):
         result = await _check_whatsapp_sessions(db)
@@ -256,7 +256,7 @@ async def test_check_sessions_sidecar_error_treated_as_dead(
     user = await user_factory(whatsapp_connected=True)
 
     with patch(
-        "app.services.task_jobs.whatsapp.get_status",
+        "app.whatsapp.tasks.get_status",
         new=AsyncMock(side_effect=RuntimeError("sidecar gone")),
     ):
         result = await _check_whatsapp_sessions(db)
@@ -284,10 +284,10 @@ def test_backfill_wrapper_runs_impl_and_returns_result():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.whatsapp._sync_whatsapp_backfill",
+            "app.whatsapp.tasks._sync_whatsapp_backfill",
             new=AsyncMock(return_value={"status": "ok", "records_created": 5}),
         ),
-        patch("app.services.task_jobs.whatsapp.task_session") as mock_session,
+        patch("app.whatsapp.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -304,11 +304,11 @@ def test_backfill_wrapper_retries_on_failure():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.whatsapp._sync_whatsapp_backfill",
+            "app.whatsapp.tasks._sync_whatsapp_backfill",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
-        patch("app.services.task_jobs.whatsapp.task_session") as mock_session,
-        patch("app.services.task_jobs.whatsapp.notify_sync_failure") as mock_notify,
+        patch("app.whatsapp.tasks.task_session") as mock_session,
+        patch("app.whatsapp.tasks.notify_sync_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -328,11 +328,11 @@ def test_backfill_wrapper_notifies_when_retries_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.whatsapp._sync_whatsapp_backfill",
+            "app.whatsapp.tasks._sync_whatsapp_backfill",
             new=AsyncMock(side_effect=RuntimeError("boom")),
         ),
-        patch("app.services.task_jobs.whatsapp.task_session") as mock_session,
-        patch("app.services.task_jobs.whatsapp.notify_sync_failure") as mock_notify,
+        patch("app.whatsapp.tasks.task_session") as mock_session,
+        patch("app.whatsapp.tasks.notify_sync_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -354,10 +354,10 @@ def test_check_sessions_wrapper_runs_impl():
     """Cover the check_whatsapp_sessions Celery wrapper's _runner + _run path."""
     with (
         patch(
-            "app.services.task_jobs.whatsapp._check_whatsapp_sessions",
+            "app.whatsapp.tasks._check_whatsapp_sessions",
             new=AsyncMock(return_value={"checked": 3, "dead_sessions": 1}),
         ),
-        patch("app.services.task_jobs.whatsapp.task_session") as mock_session,
+        patch("app.whatsapp.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()

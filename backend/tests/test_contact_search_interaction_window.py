@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact
 from app.models.user import User
-from app.services.contact_search import build_contact_filter_query
+from app.contacts.search import build_contact_filter_query
 
 
 def _make_contact(

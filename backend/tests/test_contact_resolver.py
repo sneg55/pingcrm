@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.contact import Contact
 from app.models.user import User
-from app.services import contact_resolver
+from app.contacts import resolver as contact_resolver
 
 
 # ---------------------------------------------------------------------------

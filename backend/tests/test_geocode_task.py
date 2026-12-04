@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.models.contact import Contact
-from app.services.task_jobs.geocoding import _do_geocode
+from app.geocoding.tasks import _do_geocode
 
 
 @pytest.mark.asyncio
@@ -90,7 +90,7 @@ async def test_do_geocode_clears_when_location_blanked(db_session, user_factory)
 @pytest.mark.asyncio
 async def test_do_geocode_sets_sentinel_on_not_found(db_session, user_factory):
     from unittest.mock import AsyncMock
-    from app.services.geocoding import GeocodingNotFoundError
+    from app.geocoding import GeocodingNotFoundError
 
     user = await user_factory()
     contact = Contact(

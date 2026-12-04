@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.google.
+"""Unit tests for app.google.tasks.
 
 These tests exercise the lifted ``_sync_google_contacts`` /
 ``_sync_google_calendar`` coroutines against a real Postgres test database
@@ -28,7 +28,7 @@ from app.models.contact import Contact
 from app.models.google_account import GoogleAccount
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.task_jobs.google import (
+from app.google.tasks import (
     _collect_google_calendar_user_ids,
     _sync_google_calendar,
     _sync_google_contacts,
@@ -98,11 +98,11 @@ async def test_creates_new_contact_via_legacy_user_token(
     payload = _gc_fields(full_name="Carol Smith", emails=["carol@example.com"])
     with (
         patch(
-            "app.services.task_jobs.google.refresh_access_token",
+            "app.google.tasks.refresh_access_token",
             return_value="access-token",
         ) as mock_refresh,
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ) as mock_fetch,
     ):
@@ -145,11 +145,11 @@ async def test_uses_google_account_rows_when_present(
 
     with (
         patch(
-            "app.services.task_jobs.google.refresh_access_token",
+            "app.google.tasks.refresh_access_token",
             return_value="tok",
         ) as mock_refresh,
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[_gc_fields()],
         ),
     ):
@@ -190,9 +190,9 @@ async def test_merges_existing_contact_by_resource_name(
         title="VP",
     )
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -239,9 +239,9 @@ async def test_does_not_overwrite_populated_fields_on_merge(
         title="Other Title",
     )
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -274,9 +274,9 @@ async def test_merges_existing_contact_by_email_when_no_resource_match(
         emails=["match.by@example.com"],
     )
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -316,9 +316,9 @@ async def test_archives_contacts_missing_from_google(
 
     payload = _gc_fields(resource_name="people/still-here", emails=[])
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -348,9 +348,9 @@ async def test_no_archival_when_fetch_returns_nothing(
     await db.commit()
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[],
         ),
     ):
@@ -377,9 +377,9 @@ async def test_name_org_pipe_pattern_splits_company(
         emails=["dana@brownworks.co"],
     )
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -416,9 +416,9 @@ async def test_refresh_error_creates_reauth_notification_and_continues(
         return "fresh-token"
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", side_effect=fake_refresh),
+        patch("app.google.tasks.refresh_access_token", side_effect=fake_refresh),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[_gc_fields(emails=["alive@example.com"])],
         ),
     ):
@@ -442,9 +442,9 @@ async def test_generic_fetch_error_recorded_but_no_reauth_notification(
     await db.commit()
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             side_effect=RuntimeError("rate limited"),
         ),
     ):
@@ -475,13 +475,13 @@ async def test_score_recalc_invoked_when_changes_occur(
     await db.commit()
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[_gc_fields()],
         ),
         patch(
-            "app.services.task_jobs.google.calculate_score",
+            "app.google.tasks.calculate_score",
             new=AsyncMock(return_value=42),
         ) as mock_score,
     ):
@@ -511,9 +511,9 @@ async def test_blank_emails_are_skipped_during_fallback_lookup(
         emails=["", "   ", "match@example.com"],
     )
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[payload],
         ),
     ):
@@ -537,7 +537,7 @@ async def test_per_contact_upsert_exception_recorded_in_errors(
     bad = _gc_fields(full_name="Bad One", emails=["bad@example.com"])
 
     real_normalize = __import__(
-        "app.services.task_jobs.google", fromlist=["normalize_email"]
+        "app.google.tasks", fromlist=["normalize_email"]
     ).normalize_email
 
     def boom_for_bad(email):
@@ -546,13 +546,13 @@ async def test_per_contact_upsert_exception_recorded_in_errors(
         return real_normalize(email)
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[good, bad],
         ),
         patch(
-            "app.services.task_jobs.google.normalize_email",
+            "app.google.tasks.normalize_email",
             side_effect=boom_for_bad,
         ),
     ):
@@ -577,13 +577,13 @@ async def test_score_recalc_failure_is_logged_not_fatal(
     await db.commit()
 
     with (
-        patch("app.services.task_jobs.google.refresh_access_token", return_value="a"),
+        patch("app.google.tasks.refresh_access_token", return_value="a"),
         patch(
-            "app.services.task_jobs.google.fetch_google_contacts",
+            "app.google.tasks.fetch_google_contacts",
             return_value=[_gc_fields()],
         ),
         patch(
-            "app.services.task_jobs.google.calculate_score",
+            "app.google.tasks.calculate_score",
             new=AsyncMock(side_effect=RuntimeError("scoring broke")),
         ),
     ):
@@ -617,7 +617,7 @@ async def test_calendar_uses_legacy_user_token_when_no_accounts(
 
     fake_result = {"new_contacts": 2, "new_interactions": 5, "events_processed": 9}
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(return_value=fake_result),
     ) as mock_sync:
         result = await _sync_google_calendar(db, test_user.id)
@@ -642,7 +642,7 @@ async def test_calendar_iterates_multiple_accounts_and_sums_counts(
 
     sync = AsyncMock(return_value={"new_contacts": 2, "new_interactions": 4, "events_processed": 6})
 
-    with patch("app.services.task_jobs.google.sync_calendar_events", new=sync):
+    with patch("app.google.tasks.sync_calendar_events", new=sync):
         result = await _sync_google_calendar(db, test_user.id)
 
     sync.assert_awaited_once()
@@ -665,7 +665,7 @@ async def test_calendar_refresh_error_per_account_writes_reauth_notification(
         return {"new_contacts": 0, "new_interactions": 0, "events_processed": 0}
 
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(side_effect=fake_sync),
     ):
         await _sync_google_calendar(db, test_user.id)
@@ -691,7 +691,7 @@ async def test_calendar_unexpected_exception_swallowed_per_account(
         raise RuntimeError("calendar API exploded")
 
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(side_effect=fake_sync),
     ):
         result = await _sync_google_calendar(db, test_user.id)
@@ -712,7 +712,7 @@ async def test_calendar_legacy_user_generic_error_propagates_for_retry(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(side_effect=RuntimeError("calendar API exploded")),
     ):
         with pytest.raises(RuntimeError, match="calendar API exploded"):
@@ -730,7 +730,7 @@ async def test_calendar_no_events_summary_message(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(return_value={"new_contacts": 0, "new_interactions": 0, "events_processed": 0}),
     ):
         await _sync_google_calendar(db, test_user.id)
@@ -755,11 +755,11 @@ async def test_calendar_score_recalc_failure_is_logged_not_fatal(
 
     with (
         patch(
-            "app.services.task_jobs.google.sync_calendar_events",
+            "app.google.tasks.sync_calendar_events",
             new=AsyncMock(return_value={"new_contacts": 1, "new_interactions": 2, "events_processed": 3}),
         ),
         patch(
-            "app.services.task_jobs.google.calculate_score",
+            "app.google.tasks.calculate_score",
             new=AsyncMock(side_effect=RuntimeError("scoring broke")),
         ),
     ):
@@ -776,7 +776,7 @@ async def test_calendar_legacy_token_refresh_error_writes_notification(
     await db.commit()
 
     with patch(
-        "app.services.task_jobs.google.sync_calendar_events",
+        "app.google.tasks.sync_calendar_events",
         new=AsyncMock(side_effect=RefreshError("expired")),
     ):
         await _sync_google_calendar(db, test_user.id)
@@ -824,14 +824,14 @@ def test_contacts_for_user_retries_on_failure_and_notifies_when_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.google._sync_google_contacts",
+            "app.google.tasks._sync_google_contacts",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
         patch(
-            "app.services.task_jobs.google.task_session",
+            "app.google.tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.google.notify_sync_failure",
+            "app.google.tasks.notify_sync_failure",
         ) as mock_notify,
     ):
         # task_session() is an async context manager — replace it with one that
@@ -854,11 +854,11 @@ def test_contacts_for_user_notifies_when_retries_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.google._sync_google_contacts",
+            "app.google.tasks._sync_google_contacts",
             new=AsyncMock(side_effect=RuntimeError("boom")),
         ),
-        patch("app.services.task_jobs.google.task_session") as mock_session,
-        patch("app.services.task_jobs.google.notify_sync_failure") as mock_notify,
+        patch("app.google.tasks.task_session") as mock_session,
+        patch("app.google.tasks.notify_sync_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -881,10 +881,10 @@ def test_calendar_for_user_runs_wrapper_and_returns_impl_result():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.google._sync_google_calendar",
+            "app.google.tasks._sync_google_calendar",
             new=AsyncMock(return_value={"status": "ok", "new_contacts": 1, "new_interactions": 2, "events_processed": 3}),
         ),
-        patch("app.services.task_jobs.google.task_session") as mock_session,
+        patch("app.google.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -901,11 +901,11 @@ def test_calendar_for_user_notifies_when_retries_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.google._sync_google_calendar",
+            "app.google.tasks._sync_google_calendar",
             new=AsyncMock(side_effect=RuntimeError("boom")),
         ),
-        patch("app.services.task_jobs.google.task_session") as mock_session,
-        patch("app.services.task_jobs.google.notify_sync_failure") as mock_notify,
+        patch("app.google.tasks.task_session") as mock_session,
+        patch("app.google.tasks.notify_sync_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -925,14 +925,14 @@ def test_calendar_all_enqueues_one_task_per_user_id():
     fake_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
     with (
         patch(
-            "app.services.task_jobs.google._collect_google_calendar_user_ids",
+            "app.google.tasks._collect_google_calendar_user_ids",
             new=AsyncMock(return_value=fake_ids),
         ),
         patch(
-            "app.services.task_jobs.google.task_session",
+            "app.google.tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.google.sync_google_calendar_for_user.delay",
+            "app.google.tasks.sync_google_calendar_for_user.delay",
         ) as mock_delay,
     ):
         cm = AsyncMock()

@@ -27,15 +27,15 @@ def _patch_google_redis():
     fr = fakeredis.aioredis.FakeRedis(decode_responses=True)
     _fake_redis_instance = fr
     with patch("app.core.redis.get_redis", return_value=fr), \
-         patch("app.api.auth_google.get_redis", return_value=fr), \
-         patch("app.api.twitter.get_redis", return_value=fr):
+         patch("app.google.auth_api.get_redis", return_value=fr), \
+         patch("app.twitter.api.get_redis", return_value=fr):
         yield fr
     _fake_redis_instance = None
 
 
 async def _inject_google_state(state: str, user_id: str | None) -> str:
     """Store a Google OAuth state in the fake Redis."""
-    from app.api.auth_google import _store_google_state
+    from app.google.auth_api import _store_google_state
     await _store_google_state(state, user_id)
     return state
 
@@ -55,8 +55,8 @@ async def test_google_callback_anonymous_state_is_rejected(
     mock_tokens = {"id_token": "fake_token", "refresh_token": "refresh_123"}
     id_info = {"email": "newuser@example.com", "name": "New User", "sub": "g-001"}
 
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", return_value=id_info):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", return_value=id_info):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "auth-code", "state": state},
@@ -78,8 +78,8 @@ async def test_google_callback_user_state_with_matching_user_succeeds(
     mock_tokens = {"id_token": "fake_token", "refresh_token": "refresh_abc"}
     id_info = {"email": test_user.email, "name": test_user.full_name, "sub": "g-002"}
 
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", return_value=id_info):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", return_value=id_info):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "auth-code", "state": state},
@@ -156,7 +156,7 @@ async def test_google_callback_exchange_error_does_not_leak_exception_class(
     """auth.py: exchange_code error detail must not contain raw exception class names."""
     state = await _inject_google_state("redact-exchange-state", str(test_user.id))
 
-    with patch("app.api.auth_google.exchange_code", side_effect=ValueError("internal detail here")):
+    with patch("app.google.auth_api.exchange_code", side_effect=ValueError("internal detail here")):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "bad-code", "state": state},
@@ -180,9 +180,9 @@ async def test_google_callback_id_token_error_does_not_leak_exception_class(
     state = await _inject_google_state("redact-idtoken-state", str(test_user.id))
     mock_tokens = {"id_token": "fake", "refresh_token": "ref"}
 
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
          patch(
-             "app.api.auth_google.google_id_token.verify_oauth2_token",
+             "app.google.auth_api.google_id_token.verify_oauth2_token",
              side_effect=Exception("KeyError: aud"),
          ):
         resp = await client.post(
@@ -205,13 +205,13 @@ async def test_twitter_callback_exchange_error_does_not_leak_exception_class(
     test_user: User,
 ):
     """twitter.py: code exchange error detail must not contain raw exception class names."""
-    from app.api.twitter import _store_pkce
+    from app.twitter.api import _store_pkce
 
     state = "tw-redact-state-001"
     await _store_pkce(state, "verifier", str(test_user.id))
 
     with patch(
-        "app.api.twitter.exchange_twitter_code",
+        "app.twitter.api.exchange_twitter_code",
         new=AsyncMock(side_effect=RuntimeError("ConnectionRefusedError: port 443")),
     ):
         resp = await client.post(
@@ -234,7 +234,7 @@ async def test_telegram_connect_generic_error_does_not_leak_exception_class(
 ):
     """telegram.py: connect generic error detail must not contain raw exception class names."""
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(side_effect=RuntimeError("OSError: network unreachable")),
     ):
         resp = await client.post(
@@ -257,7 +257,7 @@ async def test_telegram_verify_error_does_not_leak_exception_class(
 ):
     """telegram.py: verify error detail must not contain raw exception class names."""
     with patch(
-        "app.integrations.telegram.verify_telegram",
+        "app.telegram.client.verify_telegram",
         new=AsyncMock(side_effect=ValueError("PhoneCodeExpiredError: code expired")),
     ):
         resp = await client.post(

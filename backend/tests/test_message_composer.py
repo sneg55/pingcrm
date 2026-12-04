@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.models.interaction import Interaction
-from app.services.message_composer import analyze_conversation_tone
+from app.followups.composer import analyze_conversation_tone
 
 
 def _make_interaction(content: str, direction: str = "inbound") -> Interaction:

@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.common.
+"""Unit tests for app.tasks.common.
 
 Covers:
 - ``_run`` — sync wrapper around an async coroutine
@@ -24,7 +24,7 @@ from app.models.contact import Contact
 from app.models.follow_up import FollowUpSuggestion
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.task_jobs.common import (
+from app.tasks.common import (
     _run,
     _write_sync_failure_notification,
     _write_tagging_failure_notification,

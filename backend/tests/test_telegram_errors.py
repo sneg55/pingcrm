@@ -3,12 +3,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.constants import AppError, ErrorId, Provider
-from app.integrations.telegram_errors import (
+from app.telegram.errors import (
     TELEGRAM_SESSION_EXPIRED_MESSAGE,
     TelegramRateLimitError,
     TelegramSessionExpiredError,
 )
-from app.integrations.telegram_transport import _ensure_authorized
+from app.telegram.transport import _ensure_authorized
 
 
 def test_app_error_str_is_the_user_facing_message_and_id_lives_in_log_extra():

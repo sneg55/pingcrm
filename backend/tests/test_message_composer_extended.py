@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact
 from app.models.interaction import Interaction
-from app.services.message_composer import (
+from app.followups.composer import (
     analyze_conversation_tone,
     compose_followup_message,
 )
@@ -130,7 +130,7 @@ async def test_compose_followup_message_contact_not_found_mocked(mock_db: AsyncM
     contact_result.scalar_one_or_none.return_value = None
     mock_db.execute = AsyncMock(return_value=contact_result)
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic"):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -153,7 +153,7 @@ async def test_compose_followup_no_api_key_returns_fallback(mock_db: AsyncMock):
     contact = _make_contact()
     _configure_db(mock_db, contact, [])
 
-    with patch("app.services.message_composer.settings") as mock_settings:
+    with patch("app.followups.composer.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = ""
 
         result = await compose_followup_message(
@@ -172,7 +172,7 @@ async def test_compose_followup_empty_api_key_skips_anthropic(mock_db: AsyncMock
     contact = _make_contact()
     _configure_db(mock_db, contact, [])
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic") as mock_ctor:
         mock_settings.ANTHROPIC_API_KEY = ""
 
@@ -201,7 +201,7 @@ async def test_compose_followup_success_returns_stripped_text(mock_db: AsyncMock
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response(f"\n  {expected}\n"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -224,7 +224,7 @@ async def test_compose_followup_uses_correct_model_and_token_limit(mock_db: Asyn
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("ok"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -263,7 +263,7 @@ async def test_compose_followup_all_trigger_types(
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response(text))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -287,7 +287,7 @@ async def test_compose_followup_event_based_includes_summary_in_prompt(mock_db: 
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Congrats!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -320,7 +320,7 @@ async def test_compose_followup_formal_tone_in_prompt(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Formal reply."))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -351,7 +351,7 @@ async def test_compose_followup_casual_tone_in_prompt(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Casual reply."))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -379,7 +379,7 @@ async def test_compose_followup_contact_first_name_in_prompt(mock_db: AsyncMock)
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hi Alice!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -403,7 +403,7 @@ async def test_compose_followup_no_given_name_uses_first_token_of_full_name(mock
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hi Robert!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -428,7 +428,7 @@ async def test_compose_followup_no_company_no_title(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey Jane!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -459,7 +459,7 @@ async def test_compose_followup_preferred_channel_from_most_recent_interaction(m
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -483,7 +483,7 @@ async def test_compose_followup_no_interactions_defaults_channel_to_email(mock_d
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
@@ -577,9 +577,9 @@ async def test_twitter_context_included_for_time_based(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey Jane!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, return_value=_FAKE_TWEETS):
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, return_value=_FAKE_TWEETS):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -611,9 +611,9 @@ async def test_twitter_context_included_for_all_triggers(
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, return_value=_FAKE_TWEETS) as mock_fetch:
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, return_value=_FAKE_TWEETS) as mock_fetch:
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -638,9 +638,9 @@ async def test_twitter_context_skipped_no_handle(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey Jane!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock) as mock_fetch:
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock) as mock_fetch:
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -665,40 +665,40 @@ def _tweet_n_days_ago(n: int, text: str = "Just shipped a new feature!") -> dict
 
 
 def test_should_anchor_true_when_fresh_tweet_and_stale_convo():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     tweets = [_tweet_n_days_ago(5)]
     last_ix = datetime.now(UTC) - timedelta(days=200)
     assert _should_anchor_on_twitter(tweets, last_ix) is True
 
 
 def test_should_anchor_false_when_convo_recent():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     tweets = [_tweet_n_days_ago(5)]
     last_ix = datetime.now(UTC) - timedelta(days=30)
     assert _should_anchor_on_twitter(tweets, last_ix) is False
 
 
 def test_should_anchor_false_when_tweets_old():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     tweets = [_tweet_n_days_ago(60)]
     last_ix = datetime.now(UTC) - timedelta(days=200)
     assert _should_anchor_on_twitter(tweets, last_ix) is False
 
 
 def test_should_anchor_false_when_no_tweets():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     last_ix = datetime.now(UTC) - timedelta(days=200)
     assert _should_anchor_on_twitter([], last_ix) is False
 
 
 def test_should_anchor_false_when_last_interaction_is_none():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     tweets = [_tweet_n_days_ago(5)]
     assert _should_anchor_on_twitter(tweets, None) is False
 
 
 def test_should_anchor_ignores_unparseable_dates():
-    from app.services.message_composer import _should_anchor_on_twitter
+    from app.followups.composer import _should_anchor_on_twitter
     tweets = [{"text": "broken", "createdAt": "not-a-date"}]
     last_ix = datetime.now(UTC) - timedelta(days=200)
     assert _should_anchor_on_twitter(tweets, last_ix) is False
@@ -717,9 +717,9 @@ async def test_anchor_instruction_in_prompt_when_fresh_tweet_and_stale_convo(moc
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Congrats!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, return_value=fresh_tweets):
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, return_value=fresh_tweets):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -747,9 +747,9 @@ async def test_anchor_instruction_absent_when_convo_is_recent(mock_db: AsyncMock
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, return_value=fresh_tweets):
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, return_value=fresh_tweets):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -782,9 +782,9 @@ async def test_compose_passes_user_to_cached_tweets(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, return_value=[]) as mock_fetch:
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, return_value=[]) as mock_fetch:
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         await compose_followup_message(
@@ -802,16 +802,16 @@ async def test_compose_passes_user_to_cached_tweets(mock_db: AsyncMock):
 async def test_get_cached_tweets_warns_when_user_missing(caplog):
     """Cache miss with user=None must log a warning so the silent skip is visible."""
     import logging
-    from app.services.message_composer import _get_cached_tweets
+    from app.followups.composer import _get_cached_tweets
 
     contact = _make_contact(twitter_handle="janesmith")
 
     mock_redis = AsyncMock()
     mock_redis.get = AsyncMock(return_value=None)  # cache miss
 
-    with caplog.at_level(logging.WARNING, logger="app.services.message_composer"), \
+    with caplog.at_level(logging.WARNING, logger="app.followups.composer"), \
          patch("app.core.redis.get_redis", return_value=mock_redis), \
-         patch("app.integrations.bird.fetch_user_tweets_bird", new_callable=AsyncMock) as mock_bird:
+         patch("app.twitter.bird.fetch_user_tweets_bird", new_callable=AsyncMock) as mock_bird:
         result = await _get_cached_tweets(contact, user=None)
 
     assert result == []
@@ -828,9 +828,9 @@ async def test_twitter_fetch_failure_doesnt_block(mock_db: AsyncMock):
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=_mock_anthropic_response("Hey Jane!"))
 
-    with patch("app.services.message_composer.settings") as mock_settings, \
+    with patch("app.followups.composer.settings") as mock_settings, \
          patch("anthropic.AsyncAnthropic", return_value=mock_client), \
-         patch("app.services.message_composer._get_cached_tweets", new_callable=AsyncMock, side_effect=RuntimeError("CLI failed")):
+         patch("app.followups.composer._get_cached_tweets", new_callable=AsyncMock, side_effect=RuntimeError("CLI failed")):
         mock_settings.ANTHROPIC_API_KEY = "sk-ant-test-key"
 
         result = await compose_followup_message(
@@ -851,7 +851,7 @@ async def test_twitter_fetch_failure_doesnt_block(mock_db: AsyncMock):
 async def test_get_cached_tweets_returns_from_redis_cache():
     """When Redis has cached tweets, bird CLI is not called."""
     import json
-    from app.services.message_composer import _get_cached_tweets
+    from app.followups.composer import _get_cached_tweets
 
     contact = _make_contact(twitter_handle="janesmith")
 
@@ -859,7 +859,7 @@ async def test_get_cached_tweets_returns_from_redis_cache():
     mock_redis.get = AsyncMock(return_value=json.dumps(_FAKE_TWEETS))
 
     with patch("app.core.redis.get_redis", return_value=mock_redis), \
-         patch("app.integrations.bird.fetch_user_tweets_bird", new_callable=AsyncMock) as mock_bird:
+         patch("app.twitter.bird.fetch_user_tweets_bird", new_callable=AsyncMock) as mock_bird:
 
         result = await _get_cached_tweets(contact)
 
@@ -872,7 +872,7 @@ async def test_get_cached_tweets_calls_bird_and_caches():
     """On cache miss, fetches via bird CLI and caches result in Redis."""
     import json
     from unittest.mock import MagicMock
-    from app.services.message_composer import _get_cached_tweets, _TWEET_CACHE_TTL
+    from app.followups.composer import _get_cached_tweets, _TWEET_CACHE_TTL
 
     contact = _make_contact(twitter_handle="janesmith")
     mock_user = MagicMock()
@@ -882,8 +882,8 @@ async def test_get_cached_tweets_calls_bird_and_caches():
     mock_redis.set = AsyncMock()
 
     with patch("app.core.redis.get_redis", return_value=mock_redis), \
-         patch("app.services.bird_session.get_cookies", return_value=("tok", "ct0")), \
-         patch("app.integrations.bird.fetch_user_tweets_bird", new_callable=AsyncMock, return_value=(_FAKE_TWEETS, None)):
+         patch("app.twitter.bird_session.get_cookies", return_value=("tok", "ct0")), \
+         patch("app.twitter.bird.fetch_user_tweets_bird", new_callable=AsyncMock, return_value=(_FAKE_TWEETS, None)):
 
         result = await _get_cached_tweets(contact, user=mock_user)
 
@@ -897,11 +897,11 @@ async def test_get_cached_tweets_calls_bird_and_caches():
 async def test_fetch_user_tweets_bird_parses_json():
     """bird CLI stdout is parsed correctly."""
     import json
-    from app.integrations.bird import fetch_user_tweets_bird, BirdResult
+    from app.twitter.bird import fetch_user_tweets_bird, BirdResult
 
     fake_output = json.dumps(_FAKE_TWEETS)
 
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=_FAKE_TWEETS, error=None)):
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=_FAKE_TWEETS, error=None)):
         result, err = await fetch_user_tweets_bird("janesmith", auth_token="x", ct0="y")
 
     assert err is None
@@ -911,9 +911,9 @@ async def test_fetch_user_tweets_bird_parses_json():
 @pytest.mark.asyncio
 async def test_fetch_user_tweets_bird_handles_dict_response():
     """bird CLI may return { tweets: [...], nextCursor: ... }."""
-    from app.integrations.bird import fetch_user_tweets_bird, BirdResult
+    from app.twitter.bird import fetch_user_tweets_bird, BirdResult
 
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data={"tweets": _FAKE_TWEETS, "nextCursor": "abc"}, error=None)):
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data={"tweets": _FAKE_TWEETS, "nextCursor": "abc"}, error=None)):
         result, err = await fetch_user_tweets_bird("janesmith", auth_token="x", ct0="y")
 
     assert err is None
@@ -923,9 +923,9 @@ async def test_fetch_user_tweets_bird_handles_dict_response():
 @pytest.mark.asyncio
 async def test_fetch_user_tweets_bird_not_installed():
     """When bird CLI is not on PATH, returns empty list."""
-    from app.integrations.bird import fetch_user_tweets_bird, BirdResult
+    from app.twitter.bird import fetch_user_tweets_bird, BirdResult
 
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird not found")):
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird not found")):
         result, err = await fetch_user_tweets_bird("janesmith", auth_token="x", ct0="y")
 
     assert result == []

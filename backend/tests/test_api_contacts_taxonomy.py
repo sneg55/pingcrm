@@ -65,10 +65,10 @@ async def test_discover_creates_taxonomy(
 
     discovered = {"Role": ["Engineer", "Designer"]}
     with patch(
-        "app.services.auto_tagger.discover_taxonomy",
+        "app.tagging.auto_tagger.discover_taxonomy",
         new=AsyncMock(return_value=discovered),
     ), patch(
-        "app.services.auto_tagger.deduplicate_taxonomy",
+        "app.tagging.auto_tagger.deduplicate_taxonomy",
         new=AsyncMock(return_value=discovered),
     ):
         resp = await client.post(
@@ -102,10 +102,10 @@ async def test_discover_updates_existing_taxonomy(
 
     new_cats = {"New": ["y", "z"]}
     with patch(
-        "app.services.auto_tagger.discover_taxonomy",
+        "app.tagging.auto_tagger.discover_taxonomy",
         new=AsyncMock(return_value=new_cats),
     ), patch(
-        "app.services.auto_tagger.deduplicate_taxonomy",
+        "app.tagging.auto_tagger.deduplicate_taxonomy",
         new=AsyncMock(return_value=new_cats),
     ):
         resp = await client.post(
@@ -128,7 +128,7 @@ async def test_discover_ai_failure_returns_502(
     await db.commit()
 
     with patch(
-        "app.services.auto_tagger.discover_taxonomy",
+        "app.tagging.auto_tagger.discover_taxonomy",
         new=AsyncMock(side_effect=RuntimeError("anthropic down")),
     ):
         resp = await client.post(
@@ -347,10 +347,10 @@ async def test_apply_inline_tags_small_set(
 
     # Mock anthropic client builder + assign_tags returns deterministic tags
     with patch(
-        "app.services.auto_tagger._get_anthropic_client",
+        "app.tagging.auto_tagger._get_anthropic_client",
         return_value=MagicMock(),
     ), patch(
-        "app.services.auto_tagger.assign_tags",
+        "app.tagging.auto_tagger.assign_tags",
         new=AsyncMock(return_value=["Eng"]),
     ):
         resp = await client.post(
@@ -385,10 +385,10 @@ async def test_apply_inline_skips_when_assign_returns_empty(
     await db.commit()
 
     with patch(
-        "app.services.auto_tagger._get_anthropic_client",
+        "app.tagging.auto_tagger._get_anthropic_client",
         return_value=MagicMock(),
     ), patch(
-        "app.services.auto_tagger.assign_tags",
+        "app.tagging.auto_tagger.assign_tags",
         new=AsyncMock(return_value=[]),
     ):
         resp = await client.post(
@@ -424,10 +424,10 @@ async def test_apply_defaults_to_all_user_contacts(
     await db.commit()
 
     with patch(
-        "app.services.auto_tagger._get_anthropic_client",
+        "app.tagging.auto_tagger._get_anthropic_client",
         return_value=MagicMock(),
     ), patch(
-        "app.services.auto_tagger.assign_tags",
+        "app.tagging.auto_tagger.assign_tags",
         new=AsyncMock(return_value=["Eng"]),
     ):
         resp = await client.post(
@@ -464,7 +464,7 @@ async def test_apply_enqueues_celery_for_large_set(
     fake_task = MagicMock()
     fake_task.id = "fake-celery-task-id"
     with patch(
-        "app.services.tasks.apply_tags_to_contacts.delay",
+        "app.tasks.registry.apply_tags_to_contacts.delay",
         return_value=fake_task,
     ) as mock_delay:
         resp = await client.post(
@@ -557,7 +557,7 @@ async def test_auto_tag_assigns_and_merges(
     await db.commit()
 
     with patch(
-        "app.services.auto_tagger.assign_tags",
+        "app.tagging.auto_tagger.assign_tags",
         new=AsyncMock(return_value=["Eng", "PM"]),
     ):
         resp = await client.post(
@@ -592,7 +592,7 @@ async def test_auto_tag_no_new_tags(
     await db.commit()
 
     with patch(
-        "app.services.auto_tagger.assign_tags",
+        "app.tagging.auto_tagger.assign_tags",
         new=AsyncMock(return_value=[]),
     ):
         resp = await client.post(

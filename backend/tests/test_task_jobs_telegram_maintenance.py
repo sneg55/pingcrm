@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.telegram_maintenance.
+"""Unit tests for app.telegram.maintenance_tasks.
 
 These tests exercise the lifted ``_collect_telegram_user_ids`` coroutine
 against a real Postgres test database (via the conftest ``db`` fixture) and
@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
-from app.services.task_jobs.telegram_maintenance import (
+from app.telegram.maintenance_tasks import (
     _collect_telegram_user_ids,
     cleanup_stale_telegram_locks,
     recheck_telegram_bios_all,
@@ -90,7 +90,7 @@ def test_cleanup_deletes_stale_lock_with_no_progress_and_short_ttl():
         ttls={"tg_sync_lock:user-a": 1000},
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -107,7 +107,7 @@ def test_cleanup_skips_lock_with_active_progress_key():
         ttls={"tg_sync_lock:user-b": 100},
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -125,7 +125,7 @@ def test_cleanup_skips_lock_with_high_ttl():
         ttls={"tg_sync_lock:user-c": 3000},
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -142,7 +142,7 @@ def test_cleanup_skips_lock_when_ttl_minus_two():
         ttls={"tg_sync_lock:user-d": -2},
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -159,7 +159,7 @@ def test_cleanup_handles_string_lock_keys():
         ttls={"tg_sync_lock:user-e": 500},
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -172,7 +172,7 @@ def test_cleanup_returns_error_dict_on_unexpected_failure():
     fake = MagicMock()
     fake.scan_iter.side_effect = RuntimeError("connection refused")
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -183,7 +183,7 @@ def test_cleanup_returns_error_dict_on_unexpected_failure():
 def test_cleanup_with_no_locks_returns_zero_counts():
     fake = _fake_redis(lock_keys=[])
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -212,7 +212,7 @@ def test_cleanup_mixed_locks_deletes_only_stale_ones():
         },
     )
     with patch(
-        "app.services.task_jobs.telegram_maintenance._redis.from_url",
+        "app.telegram.maintenance_tasks._redis.from_url",
         return_value=fake,
     ):
         result = cleanup_stale_telegram_locks.apply().get()
@@ -232,14 +232,14 @@ def test_recheck_bios_all_queues_one_per_user_id():
     fake_ids = ["uid-1", "uid-2", "uid-3"]
     with (
         patch(
-            "app.services.task_jobs.telegram_maintenance._collect_telegram_user_ids",
+            "app.telegram.maintenance_tasks._collect_telegram_user_ids",
             new_callable=AsyncMock,
         ) as mock_collect,
         patch(
-            "app.services.task_jobs.telegram_maintenance.task_session",
+            "app.telegram.maintenance_tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.telegram_maintenance.sync_telegram_bios_for_user.delay",
+            "app.telegram.maintenance_tasks.sync_telegram_bios_for_user.delay",
         ) as mock_delay,
     ):
         mock_collect.return_value = fake_ids
@@ -260,14 +260,14 @@ def test_recheck_bios_all_queues_one_per_user_id():
 def test_recheck_bios_all_no_users_queued_returns_zero():
     with (
         patch(
-            "app.services.task_jobs.telegram_maintenance._collect_telegram_user_ids",
+            "app.telegram.maintenance_tasks._collect_telegram_user_ids",
             new_callable=AsyncMock,
         ) as mock_collect,
         patch(
-            "app.services.task_jobs.telegram_maintenance.task_session",
+            "app.telegram.maintenance_tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.telegram_maintenance.sync_telegram_bios_for_user.delay",
+            "app.telegram.maintenance_tasks.sync_telegram_bios_for_user.delay",
         ) as mock_delay,
     ):
         mock_collect.return_value = []
@@ -297,14 +297,14 @@ def test_sync_telegram_all_invokes_sync_telegram_for_user_directly():
     fake_ids = ["uid-a", "uid-b"]
     with (
         patch(
-            "app.services.task_jobs.telegram_maintenance._collect_telegram_user_ids",
+            "app.telegram.maintenance_tasks._collect_telegram_user_ids",
             new_callable=AsyncMock,
         ) as mock_collect,
         patch(
-            "app.services.task_jobs.telegram_maintenance.task_session",
+            "app.telegram.maintenance_tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.telegram_maintenance.sync_telegram_for_user",
+            "app.telegram.maintenance_tasks.sync_telegram_for_user",
         ) as mock_sync,
     ):
         mock_collect.return_value = fake_ids
@@ -327,14 +327,14 @@ def test_sync_telegram_all_invokes_sync_telegram_for_user_directly():
 def test_sync_telegram_all_no_users_returns_zero():
     with (
         patch(
-            "app.services.task_jobs.telegram_maintenance._collect_telegram_user_ids",
+            "app.telegram.maintenance_tasks._collect_telegram_user_ids",
             new_callable=AsyncMock,
         ) as mock_collect,
         patch(
-            "app.services.task_jobs.telegram_maintenance.task_session",
+            "app.telegram.maintenance_tasks.task_session",
         ) as mock_session,
         patch(
-            "app.services.task_jobs.telegram_maintenance.sync_telegram_for_user",
+            "app.telegram.maintenance_tasks.sync_telegram_for_user",
         ) as mock_sync,
     ):
         mock_collect.return_value = []

@@ -8,7 +8,7 @@ celery_app = Celery(
     "pingcrm",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    include=["app.services.tasks"],
+    include=["app.tasks.registry"],
 )
 
 celery_app.conf.update(

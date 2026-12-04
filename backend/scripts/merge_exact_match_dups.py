@@ -110,7 +110,7 @@ async def _merge_pair(
     Skips if either side has been deleted (already merged via another axis
     earlier in this run). Catches ValueError from merge_contacts on missing
     rows and treats it as already-merged."""
-    from app.services.identity_resolution import merge_contacts
+    from app.identity.resolution import merge_contacts
 
     # Verify both rows still exist (a previous merge in this run may have
     # deleted one of them).

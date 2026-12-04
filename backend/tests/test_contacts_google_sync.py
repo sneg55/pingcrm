@@ -30,7 +30,7 @@ async def test_google_sync_dispatches_task(
     token = create_access_token(data={"sub": str(test_user.id)})
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("app.services.tasks.sync_google_contacts_for_user") as mock_task:
+    with patch("app.tasks.registry.sync_google_contacts_for_user") as mock_task:
         mock_task.delay.return_value = None
         resp = await client.post("/api/v1/contacts/sync/google", headers=headers)
 
@@ -52,7 +52,7 @@ async def test_google_calendar_sync_dispatches_task(
     token = create_access_token(data={"sub": str(test_user.id)})
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("app.services.tasks.sync_google_calendar_for_user") as mock_task:
+    with patch("app.tasks.registry.sync_google_calendar_for_user") as mock_task:
         mock_task.delay.return_value = None
         resp = await client.post("/api/v1/contacts/sync/google-calendar", headers=headers)
 
@@ -74,7 +74,7 @@ async def test_twitter_sync_dispatches_task(
     token = create_access_token(data={"sub": str(test_user.id)})
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("app.services.tasks.sync_twitter_dms_for_user") as mock_task:
+    with patch("app.tasks.registry.sync_twitter_dms_for_user") as mock_task:
         mock_task.delay.return_value = None
         resp = await client.post("/api/v1/contacts/sync/twitter", headers=headers)
 

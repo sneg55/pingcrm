@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from app.integrations.apollo import ApolloError, enrich_person
+from app.contacts.apollo import ApolloError, enrich_person
 
 
 # ---------------------------------------------------------------------------
@@ -56,8 +56,8 @@ async def test_enrich_person_success_returns_contact_data():
     mock_client.post = AsyncMock(return_value=_make_response(FULL_PERSON_PAYLOAD))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -98,8 +98,8 @@ async def test_enrich_person_partial_response_parsed_correctly():
     mock_client.post = AsyncMock(return_value=_make_response(partial_payload))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -128,8 +128,8 @@ async def test_enrich_person_rate_limit_raises_apollo_error():
     mock_client.post = AsyncMock(return_value=_make_response({}, status_code=429))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -153,8 +153,8 @@ async def test_enrich_person_network_error_raises_apollo_error():
     mock_client.post = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -174,8 +174,8 @@ async def test_enrich_person_network_error_raises_apollo_error():
 async def test_enrich_person_missing_api_key_raises_apollo_error():
     """When APOLLO_API_KEY is falsy, ApolloError is raised and no HTTP call is made."""
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = ""  # not configured
         mock_cls.return_value.__aenter__ = AsyncMock()
@@ -195,7 +195,7 @@ async def test_enrich_person_missing_api_key_raises_apollo_error():
 @pytest.mark.asyncio
 async def test_enrich_person_no_identifier_returns_empty_dict():
     """When neither email nor linkedin_url is provided, {} is returned immediately."""
-    with patch("app.integrations.apollo.settings") as mock_settings:
+    with patch("app.contacts.apollo.settings") as mock_settings:
         mock_settings.APOLLO_API_KEY = "test-key-abc"
 
         result = await enrich_person()
@@ -214,8 +214,8 @@ async def test_enrich_person_empty_person_object_returns_empty_dict():
     mock_client.post = AsyncMock(return_value=_make_response({"person": None}))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -243,8 +243,8 @@ async def test_enrich_person_twitter_handle_extraction():
     mock_client.post = AsyncMock(return_value=_make_response(payload))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "test-key-abc"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
@@ -266,8 +266,8 @@ async def test_enrich_person_invalid_key_raises_apollo_error():
     mock_client.post = AsyncMock(return_value=_make_response({}, status_code=401))
 
     with (
-        patch("app.integrations.apollo.settings") as mock_settings,
-        patch("app.integrations.apollo.httpx.AsyncClient") as mock_cls,
+        patch("app.contacts.apollo.settings") as mock_settings,
+        patch("app.contacts.apollo.httpx.AsyncClient") as mock_cls,
     ):
         mock_settings.APOLLO_API_KEY = "bad-key"
         mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.interaction import Interaction
 from app.models.user import User
-from app.services.followup_engine import generate_suggestions
+from app.followups.engine import generate_suggestions
 
 
 def _contact_with_interaction(
@@ -82,7 +82,7 @@ async def test_extended_dormancy_setting_includes_older_contact(
     db.add_all([c, i])
     await db.commit()
 
-    from app.services.user_settings import get_priority_settings
+    from app.settings.service import get_priority_settings
     suggestions = await generate_suggestions(
         test_user.id, db,
         priority_settings=get_priority_settings(test_user),
@@ -111,7 +111,7 @@ async def test_setting_does_not_let_recent_contact_become_pool_b(
     db.add_all([c, i])
     await db.commit()
 
-    from app.services.user_settings import get_priority_settings
+    from app.settings.service import get_priority_settings
     suggestions = await generate_suggestions(
         test_user.id, db,
         priority_settings=get_priority_settings(test_user),

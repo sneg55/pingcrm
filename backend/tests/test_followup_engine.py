@@ -13,7 +13,7 @@ from app.models.contact import Contact
 from app.models.detected_event import DetectedEvent
 from app.models.follow_up import FollowUpSuggestion
 from app.models.interaction import Interaction
-from app.services.followup_engine import (
+from app.followups.engine import (
     DORMANCY_THRESHOLD_DAYS,
     HARD_CAP_DORMANCY_YEARS,
     MAX_SUGGESTIONS_PER_RUN,
@@ -38,7 +38,7 @@ MOCK_MESSAGE = "Hey, just checking in!"
 def _patch_compose():
     """Return a context-manager that mocks compose_followup_message."""
     return patch(
-        "app.services.followup_engine.compose_followup_message",
+        "app.followups.engine.compose_followup_message",
         new_callable=AsyncMock,
         return_value=MOCK_MESSAGE,
     )
@@ -461,7 +461,7 @@ async def test_generate_suggestions_skips_contact_on_compose_error(
     await db.refresh(test_contact)
 
     with patch(
-        "app.services.followup_engine.compose_followup_message",
+        "app.followups.engine.compose_followup_message",
         new_callable=AsyncMock,
         side_effect=RuntimeError("Anthropic API unavailable"),
     ):
@@ -1264,7 +1264,7 @@ async def test_revival_context_passed_for_pool_b(db: AsyncSession, test_user):
     await db.commit()
 
     mock_compose = AsyncMock(return_value=MOCK_MESSAGE)
-    with patch("app.services.followup_engine.compose_followup_message", mock_compose):
+    with patch("app.followups.engine.compose_followup_message", mock_compose):
         suggestions = await generate_suggestions(test_user.id, db)
 
     pool_b = [s for s in suggestions if s.pool == "B"]

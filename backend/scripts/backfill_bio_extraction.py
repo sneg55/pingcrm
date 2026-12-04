@@ -71,8 +71,8 @@ async def _process_one(
 ) -> tuple[uuid.UUID, list[str], str | None]:
     """Run Magic Wand against a single contact. Returns (id, fields_updated, error)."""
     from app.models.contact import Contact
-    from app.services.bio_extractor import extract_from_bios
-    from app.services.organization_service import auto_create_organization, download_org_logo
+    from app.contacts.bio_extractor import extract_from_bios
+    from app.organizations.service import auto_create_organization, download_org_logo
 
     async with sem:
         async with factory() as db:

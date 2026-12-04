@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from unittest.mock import patch
 
-from app.services.meeting_prep_email import compose_prep_email
+from app.meeting_prep.prep_email import compose_prep_email
 
 _MEETING = {
     "event_id": "evt789",
@@ -12,7 +12,7 @@ _MEETING = {
 
 
 def test_links_point_at_configured_frontend_url():
-    with patch("app.services.meeting_prep_email.settings") as mock_settings:
+    with patch("app.meeting_prep.prep_email.settings") as mock_settings:
         mock_settings.FRONTEND_URL = "https://crm.self-hosted.test"
         _, html = compose_prep_email(_MEETING, [], "")
 

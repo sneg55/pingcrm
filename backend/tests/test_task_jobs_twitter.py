@@ -1,9 +1,9 @@
-"""Unit tests for app.services.task_jobs.twitter — Celery task orchestration.
+"""Unit tests for app.twitter.tasks — Celery task orchestration.
 
 These tests target the orchestration layer only: branching on credential
 presence, error handling, DB writes via mocked sessions, and retry behavior.
 
-The app.integrations.twitter layer is mocked at the function boundary —
+The app.twitter.client layer is mocked at the function boundary —
 those flow tests live in test_twitter_dm_sync_flow.py.
 
 Key technical notes
@@ -110,9 +110,9 @@ def _make_user(**overrides):
 
 def test_poll_twitter_activity_invalid_user_id_returns_sentinel():
     """Non-UUID user_id short-circuits without touching the DB."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
-    with _patch_session("app.services.task_jobs.twitter", _FakeAsyncSession()) as p:
+    with _patch_session("app.twitter.tasks", _FakeAsyncSession()) as p:
         result = poll_twitter_activity.apply(args=["not-a-uuid"]).get()
 
     assert result == {"status": "invalid_user_id", "contacts_processed": 0, "events_created": 0}
@@ -120,10 +120,10 @@ def test_poll_twitter_activity_invalid_user_id_returns_sentinel():
 
 def test_poll_twitter_activity_user_not_found_returns_sentinel():
     """Missing user yields a `user_not_found` status, no commits."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
     session = _FakeAsyncSession(scalar_results=[None])
-    with _patch_session("app.services.task_jobs.twitter", session):
+    with _patch_session("app.twitter.tasks", session):
         result = poll_twitter_activity.apply(args=[str(uuid.uuid4())]).get()
 
     assert result == {"status": "user_not_found", "contacts_processed": 0}
@@ -132,7 +132,7 @@ def test_poll_twitter_activity_user_not_found_returns_sentinel():
 
 def test_poll_twitter_activity_commits_and_counts_bio_changes():
     """Records returned by the integration are summarized + DB is committed."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -144,8 +144,8 @@ def test_poll_twitter_activity_commits_and_counts_bio_changes():
     ]
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter.poll_contacts_activity",
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client.poll_contacts_activity",
               new=AsyncMock(return_value=records)),
     ):
         result = poll_twitter_activity.apply(args=[str(user.id)]).get()
@@ -159,16 +159,16 @@ def test_poll_twitter_activity_commits_and_counts_bio_changes():
 def test_poll_twitter_activity_expired_bird_status_logs_but_succeeds(caplog):
     """`twitter_bird_status == expired` logs a warning but doesn't error."""
     import logging
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
     user = _make_user(twitter_bird_status="expired")
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter.poll_contacts_activity",
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client.poll_contacts_activity",
               new=AsyncMock(return_value=[])),
-        caplog.at_level(logging.WARNING, logger="app.services.task_jobs.common"),
+        caplog.at_level(logging.WARNING, logger="app.tasks.common"),
     ):
         result = poll_twitter_activity.apply(args=[str(user.id)]).get()
 
@@ -179,16 +179,16 @@ def test_poll_twitter_activity_expired_bird_status_logs_but_succeeds(caplog):
 def test_poll_twitter_activity_notifies_when_final_retry_exhausted():
     """When the final retry is exhausted, notify_sync_failure.delay is invoked
     with the correct platform label and error message."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter.poll_contacts_activity",
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client.poll_contacts_activity",
               new=AsyncMock(side_effect=RuntimeError("boom"))),
-        patch("app.services.task_jobs.twitter.notify_sync_failure") as mock_notify,
+        patch("app.twitter.tasks.notify_sync_failure") as mock_notify,
     ):
         result = poll_twitter_activity.apply(
             args=[str(user.id)],
@@ -206,7 +206,7 @@ def test_poll_twitter_activity_eager_retries_all_exhaust_then_notify_once():
     """End-to-end eager retry loop: the integration is called max_retries+1 times
     total, and notify_sync_failure.delay is dispatched exactly once (on the
     final attempt only)."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
+    from app.twitter.tasks import poll_twitter_activity
 
     user = _make_user()
     n_attempts = poll_twitter_activity.max_retries + 1
@@ -214,9 +214,9 @@ def test_poll_twitter_activity_eager_retries_all_exhaust_then_notify_once():
     poll_mock = AsyncMock(side_effect=RuntimeError("transient"))
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter.poll_contacts_activity", new=poll_mock),
-        patch("app.services.task_jobs.twitter.notify_sync_failure") as mock_notify,
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client.poll_contacts_activity", new=poll_mock),
+        patch("app.twitter.tasks.notify_sync_failure") as mock_notify,
     ):
         result = poll_twitter_activity.apply(args=[str(user.id)])
 
@@ -249,31 +249,31 @@ def _patch_dm_dependencies(
         headers_first = {"Authorization": "Bearer tok"}
 
     return [
-        patch("app.integrations.twitter.sync_twitter_dms",
+        patch("app.twitter.client.sync_twitter_dms",
               new=AsyncMock(return_value=dm_result)),
-        patch("app.integrations.twitter.sync_twitter_mentions",
+        patch("app.twitter.client.sync_twitter_mentions",
               new=AsyncMock(return_value=mentions)),
-        patch("app.integrations.twitter.sync_twitter_replies",
+        patch("app.twitter.client.sync_twitter_replies",
               new=AsyncMock(return_value=replies)),
-        patch("app.integrations.twitter._user_bearer_headers",
+        patch("app.twitter.client._user_bearer_headers",
               new=AsyncMock(return_value=headers_first)),
-        patch("app.integrations.twitter._refresh_and_retry",
+        patch("app.twitter.client._refresh_and_retry",
               new=AsyncMock(return_value=headers_refresh or headers_first)),
-        patch("app.integrations.twitter_contacts._build_twitter_id_to_contact_map",
+        patch("app.twitter.contacts._build_twitter_id_to_contact_map",
               new=AsyncMock(return_value=id_map)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=42)),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=42)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete",
+        patch("app.sync.history.record_sync_complete",
               new=AsyncMock(return_value=None)),
-        patch("app.services.sync_history.record_sync_failure",
+        patch("app.sync.history.record_sync_failure",
               new=AsyncMock(return_value=None)),
     ]
 
 
 def test_sync_twitter_dms_invalid_user_id():
     """Bad UUID short-circuits."""
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     result = sync_twitter_dms_for_user.apply(args=["bad"]).get()
     assert result == {"status": "invalid_user_id"}
@@ -281,10 +281,10 @@ def test_sync_twitter_dms_invalid_user_id():
 
 def test_sync_twitter_dms_user_not_found():
     """Missing user returns sentinel without integration calls."""
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     session = _FakeAsyncSession(scalar_results=[None])
-    with _patch_session("app.services.task_jobs.twitter", session):
+    with _patch_session("app.twitter.tasks", session):
         result = sync_twitter_dms_for_user.apply(args=[str(uuid.uuid4())]).get()
 
     assert result == {"status": "user_not_found"}
@@ -292,12 +292,12 @@ def test_sync_twitter_dms_user_not_found():
 
 def test_sync_twitter_dms_skipped_when_user_has_no_access_token():
     """Users without OAuth token skip DM sync entirely (Bird CLI handles tweets separately)."""
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user(twitter_access_token=None)
     session = _FakeAsyncSession(scalar_results=[user])
 
-    with _patch_session("app.services.task_jobs.twitter", session):
+    with _patch_session("app.twitter.tasks", session):
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)]).get()
 
     assert result == {"status": "skipped", "reason": "no_twitter_token", "new_interactions": 0}
@@ -306,14 +306,14 @@ def test_sync_twitter_dms_skipped_when_user_has_no_access_token():
 
 def test_sync_twitter_dms_skipped_when_headers_build_fails():
     """If _user_bearer_headers returns falsy, sync skips with no_twitter_token."""
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter._user_bearer_headers", new=AsyncMock(return_value=None)),
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client._user_bearer_headers", new=AsyncMock(return_value=None)),
     ):
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)]).get()
 
@@ -324,13 +324,13 @@ def test_sync_twitter_dms_skipped_when_headers_build_fails():
 def test_sync_twitter_dms_happy_path_creates_notification():
     """Full happy path: sync runs, notification body lists counts, sync_event marked complete."""
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
         for p in _patch_dm_dependencies(
             dm_result={"new_interactions": 2, "new_contacts": 1},
             mentions=3,
@@ -358,13 +358,13 @@ def test_sync_twitter_dms_happy_path_creates_notification():
 def test_sync_twitter_dms_notification_body_when_nothing_new():
     """No new activity surfaces a 'No new activity' notification rather than empty body."""
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
         for p in _patch_dm_dependencies(dm_result={"new_interactions": 0, "new_contacts": 0}):
             stack.enter_context(p)
 
@@ -377,7 +377,7 @@ def test_sync_twitter_dms_notification_body_when_nothing_new():
 def test_sync_twitter_dms_401_triggers_refresh_and_retry():
     """When sync_twitter_dms raises 401, _refresh_and_retry is called and DM sync re-runs."""
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -395,17 +395,17 @@ def test_sync_twitter_dms_401_triggers_refresh_and_retry():
     refresh_mock = AsyncMock(return_value={"Authorization": "Bearer refreshed"})
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_dms", new=AsyncMock(side_effect=_dm_side_effect)))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_mentions", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_replies", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer original"})))
-        stack.enter_context(patch("app.integrations.twitter._refresh_and_retry", new=refresh_mock))
-        stack.enter_context(patch("app.integrations.twitter_contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
-        stack.enter_context(patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
-        stack.enter_context(patch("app.services.sync_history.record_sync_complete", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_failure", new=AsyncMock(return_value=None)))
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_dms", new=AsyncMock(side_effect=_dm_side_effect)))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_mentions", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_replies", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer original"})))
+        stack.enter_context(patch("app.twitter.client._refresh_and_retry", new=refresh_mock))
+        stack.enter_context(patch("app.twitter.contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
+        stack.enter_context(patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.sync.history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
+        stack.enter_context(patch("app.sync.history.record_sync_complete", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.sync.history.record_sync_failure", new=AsyncMock(return_value=None)))
 
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)]).get()
 
@@ -418,7 +418,7 @@ def test_sync_twitter_dms_401_triggers_refresh_and_retry():
 def test_sync_twitter_dms_401_then_refresh_failure_returns_auth_failed():
     """If refresh returns None after a 401, we record sync_failure and return auth_failed."""
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -428,18 +428,18 @@ def test_sync_twitter_dms_401_then_refresh_failure_returns_auth_failed():
     record_failure_mock = AsyncMock(return_value=None)
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_dms",
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_dms",
                                   new=AsyncMock(side_effect=httpx.HTTPStatusError("401", request=resp_401.request, response=resp_401))))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_mentions", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_replies", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
-        stack.enter_context(patch("app.integrations.twitter._refresh_and_retry", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.integrations.twitter_contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
-        stack.enter_context(patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
-        stack.enter_context(patch("app.services.sync_history.record_sync_complete", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_failure", new=record_failure_mock))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_mentions", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_replies", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
+        stack.enter_context(patch("app.twitter.client._refresh_and_retry", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.twitter.contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
+        stack.enter_context(patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.sync.history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
+        stack.enter_context(patch("app.sync.history.record_sync_complete", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.sync.history.record_sync_failure", new=record_failure_mock))
 
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)]).get()
 
@@ -456,7 +456,7 @@ def test_sync_twitter_dms_non_401_http_error_propagates_for_retry():
     confirm the task ultimately fails (the final retry escalates).
     """
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     # User lookup happens once per attempt; max_retries+1 attempts total.
@@ -468,17 +468,17 @@ def test_sync_twitter_dms_non_401_http_error_propagates_for_retry():
     dm_mock = AsyncMock(side_effect=httpx.HTTPStatusError("500", request=resp_500.request, response=resp_500))
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_dms", new=dm_mock))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_mentions", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_replies", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
-        stack.enter_context(patch("app.integrations.twitter._refresh_and_retry", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.integrations.twitter_contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
-        stack.enter_context(patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
-        stack.enter_context(patch("app.services.sync_history.record_sync_complete", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_failure", new=AsyncMock(return_value=None)))
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_dms", new=dm_mock))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_mentions", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_replies", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
+        stack.enter_context(patch("app.twitter.client._refresh_and_retry", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.twitter.contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
+        stack.enter_context(patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.sync.history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
+        stack.enter_context(patch("app.sync.history.record_sync_complete", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.sync.history.record_sync_failure", new=AsyncMock(return_value=None)))
 
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)])
 
@@ -492,7 +492,7 @@ def test_sync_twitter_dms_non_401_http_error_propagates_for_retry():
 def test_sync_twitter_dms_score_recalc_failure_doesnt_block_sync():
     """If calculate_score raises, the rest of the sync still completes."""
     from contextlib import ExitStack
-    from app.services.task_jobs.twitter import sync_twitter_dms_for_user
+    from app.twitter.tasks import sync_twitter_dms_for_user
 
     user = _make_user()
     contact_uid = uuid.uuid4()
@@ -501,17 +501,17 @@ def test_sync_twitter_dms_score_recalc_failure_doesnt_block_sync():
     session._scalars_all = [contact_uid]  # Contact.id rows for score recalc
 
     with ExitStack() as stack:
-        stack.enter_context(_patch_session("app.services.task_jobs.twitter", session))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_dms", new=AsyncMock(return_value={"new_interactions": 1, "new_contacts": 0})))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_mentions", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter.sync_twitter_replies", new=AsyncMock(return_value=0)))
-        stack.enter_context(patch("app.integrations.twitter._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
-        stack.enter_context(patch("app.integrations.twitter._refresh_and_retry", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
-        stack.enter_context(patch("app.integrations.twitter_contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
-        stack.enter_context(patch("app.services.scoring.calculate_score", new=AsyncMock(side_effect=RuntimeError("score boom"))))
-        stack.enter_context(patch("app.services.sync_history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
-        stack.enter_context(patch("app.services.sync_history.record_sync_complete", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch("app.services.sync_history.record_sync_failure", new=AsyncMock(return_value=None)))
+        stack.enter_context(_patch_session("app.twitter.tasks", session))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_dms", new=AsyncMock(return_value={"new_interactions": 1, "new_contacts": 0})))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_mentions", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client.sync_twitter_replies", new=AsyncMock(return_value=0)))
+        stack.enter_context(patch("app.twitter.client._user_bearer_headers", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
+        stack.enter_context(patch("app.twitter.client._refresh_and_retry", new=AsyncMock(return_value={"Authorization": "Bearer tok"})))
+        stack.enter_context(patch("app.twitter.contacts._build_twitter_id_to_contact_map", new=AsyncMock(return_value={})))
+        stack.enter_context(patch("app.scoring.service.calculate_score", new=AsyncMock(side_effect=RuntimeError("score boom"))))
+        stack.enter_context(patch("app.sync.history.record_sync_start", new=AsyncMock(return_value=MagicMock())))
+        stack.enter_context(patch("app.sync.history.record_sync_complete", new=AsyncMock(return_value=None)))
+        stack.enter_context(patch("app.sync.history.record_sync_failure", new=AsyncMock(return_value=None)))
 
         result = sync_twitter_dms_for_user.apply(args=[str(user.id)]).get()
 
@@ -526,8 +526,8 @@ def test_sync_twitter_dms_score_recalc_failure_doesnt_block_sync():
 
 def test_poll_twitter_all_resets_bird_verification_cache_each_run():
     """Each run starts with a cleared bird-cookie verification cache."""
-    from app.services.task_jobs.twitter import poll_twitter_activity
-    from app.services import bird_session
+    from app.twitter.tasks import poll_twitter_activity
+    from app.twitter import bird_session
 
     # Seed the cache
     bird_session._verified_this_run.add("some-user-id")
@@ -536,8 +536,8 @@ def test_poll_twitter_all_resets_bird_verification_cache_each_run():
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.integrations.twitter.poll_contacts_activity", new=AsyncMock(return_value=[])),
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.client.poll_contacts_activity", new=AsyncMock(return_value=[])),
     ):
         poll_twitter_activity.apply(args=[str(user.id)]).get()
 
@@ -547,16 +547,16 @@ def test_poll_twitter_all_resets_bird_verification_cache_each_run():
 def test_poll_twitter_all_enqueues_activity_and_dms_for_each_connected_user():
     """poll_twitter_all dispatches BOTH poll_twitter_activity and sync_twitter_dms
     for every user that has a refresh token."""
-    from app.services.task_jobs.twitter import poll_twitter_all
+    from app.twitter.tasks import poll_twitter_all
 
     uids = [uuid.uuid4() for _ in range(2)]
     session = _FakeAsyncSession()
     session._scalars_all = uids
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.services.task_jobs.twitter.poll_twitter_activity") as mock_activity,
-        patch("app.services.task_jobs.twitter.sync_twitter_dms_for_user") as mock_dms,
+        _patch_session("app.twitter.tasks", session),
+        patch("app.twitter.tasks.poll_twitter_activity") as mock_activity,
+        patch("app.twitter.tasks.sync_twitter_dms_for_user") as mock_dms,
     ):
         mock_activity.delay = MagicMock(return_value=None)
         mock_dms.delay = MagicMock(return_value=None)
@@ -576,17 +576,17 @@ def test_poll_twitter_all_enqueues_activity_and_dms_for_each_connected_user():
 
 
 def test_refresh_contact_twitter_bio_invalid_ids():
-    from app.services.task_jobs.twitter import refresh_contact_twitter_bio
+    from app.twitter.tasks import refresh_contact_twitter_bio
 
     result = refresh_contact_twitter_bio.apply(args=["bad", "also-bad"]).get()
     assert result == {"status": "invalid_id"}
 
 
 def test_refresh_contact_twitter_bio_user_not_found():
-    from app.services.task_jobs.twitter import refresh_contact_twitter_bio
+    from app.twitter.tasks import refresh_contact_twitter_bio
 
     session = _FakeAsyncSession(scalar_results=[None])
-    with _patch_session("app.services.task_jobs.twitter", session):
+    with _patch_session("app.twitter.tasks", session):
         result = refresh_contact_twitter_bio.apply(
             args=[str(uuid.uuid4()), str(uuid.uuid4())]
         ).get()
@@ -595,12 +595,12 @@ def test_refresh_contact_twitter_bio_user_not_found():
 
 
 def test_refresh_contact_twitter_bio_contact_not_found():
-    from app.services.task_jobs.twitter import refresh_contact_twitter_bio
+    from app.twitter.tasks import refresh_contact_twitter_bio
 
     user = _make_user()
     # First lookup returns user, second returns None for contact
     session = _FakeAsyncSession(scalar_results=[user, None])
-    with _patch_session("app.services.task_jobs.twitter", session):
+    with _patch_session("app.twitter.tasks", session):
         result = refresh_contact_twitter_bio.apply(
             args=[str(user.id), str(uuid.uuid4())]
         ).get()
@@ -609,7 +609,7 @@ def test_refresh_contact_twitter_bio_contact_not_found():
 
 
 def test_refresh_contact_twitter_bio_calls_refresh_and_commits():
-    from app.services.task_jobs.twitter import refresh_contact_twitter_bio
+    from app.twitter.tasks import refresh_contact_twitter_bio
 
     user = _make_user()
     contact = MagicMock()
@@ -619,8 +619,8 @@ def test_refresh_contact_twitter_bio_calls_refresh_and_commits():
     refresh_mock = AsyncMock(return_value={"bio_changed": True, "handle_changed": False})
 
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.services.bio_refresh.refresh_contact_bios", new=refresh_mock),
+        _patch_session("app.twitter.tasks", session),
+        patch("app.contacts.bio_refresh.refresh_contact_bios", new=refresh_mock),
     ):
         result = refresh_contact_twitter_bio.apply(
             args=[str(user.id), str(contact.id)]
@@ -634,7 +634,7 @@ def test_refresh_contact_twitter_bio_calls_refresh_and_commits():
 
 def test_refresh_contact_twitter_bio_retries_on_failure():
     """Exception from refresh_contact_bios triggers Celery retry (terminal Retry on the last attempt)."""
-    from app.services.task_jobs.twitter import refresh_contact_twitter_bio
+    from app.twitter.tasks import refresh_contact_twitter_bio
 
     user = _make_user()
     contact = MagicMock()
@@ -646,8 +646,8 @@ def test_refresh_contact_twitter_bio_retries_on_failure():
 
     refresh_mock = AsyncMock(side_effect=RuntimeError("bird blew up"))
     with (
-        _patch_session("app.services.task_jobs.twitter", session),
-        patch("app.services.bio_refresh.refresh_contact_bios", new=refresh_mock),
+        _patch_session("app.twitter.tasks", session),
+        patch("app.contacts.bio_refresh.refresh_contact_bios", new=refresh_mock),
     ):
         result = refresh_contact_twitter_bio.apply(
             args=[str(user.id), str(contact.id)]

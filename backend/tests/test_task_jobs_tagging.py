@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.tagging.
+"""Unit tests for app.tagging.tasks.
 
 These tests exercise the lifted ``_apply_tags_to_contacts`` coroutine against
 a real Postgres test database (via the conftest ``db`` fixture). External
@@ -28,7 +28,7 @@ from app.models.interaction import Interaction
 from app.models.notification import Notification
 from app.models.tag_taxonomy import TagTaxonomy
 from app.models.user import User
-from app.services.task_jobs.tagging import (
+from app.tagging.tasks import (
     _apply_tags_to_contacts,
     apply_tags_to_contacts,
 )
@@ -113,7 +113,7 @@ async def test_missing_api_key_creates_notification_and_returns(
     await _add_approved_taxonomy(db, test_user.id)
     await _make_contact(db, test_user.id)
 
-    with patch("app.services.task_jobs.tagging.app_settings") as mock_settings:
+    with patch("app.tagging.tasks.app_settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = ""
         result = await _apply_tags_to_contacts(db, test_user.id)
 
@@ -137,13 +137,13 @@ async def test_tags_single_contact_end_to_end(
     contact = await _make_contact(db, test_user.id, full_name="Alice Example")
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
+        patch("app.tagging.tasks.app_settings") as mock_settings,
         patch(
-            "app.services.task_jobs.tagging._get_anthropic_client",
+            "app.tagging.tasks._get_anthropic_client",
             return_value=object(),
         ) as mock_client,
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["UX Designer", "Crypto"]),
         ) as mock_assign,
     ):
@@ -178,10 +178,10 @@ async def test_skips_already_tagged_contacts(
     fresh = await _make_contact(db, test_user.id, full_name="New", tags=None)
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["Crypto"]),
         ) as mock_assign,
     ):
@@ -214,9 +214,9 @@ async def test_no_eligible_contacts_with_all_already_tagged(
     await _make_contact(db, test_user.id, tags=["Crypto"])
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
-        patch("app.services.task_jobs.tagging.assign_tags", new=AsyncMock(return_value=[])),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.assign_tags", new=AsyncMock(return_value=[])),
     ):
         mock_settings.ANTHROPIC_API_KEY = "sk-test"
         result = await _apply_tags_to_contacts(db, test_user.id)
@@ -235,9 +235,9 @@ async def test_no_eligible_contacts_with_zero_contacts(
     await _add_approved_taxonomy(db, test_user.id)
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
-        patch("app.services.task_jobs.tagging.assign_tags", new=AsyncMock(return_value=[])),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.assign_tags", new=AsyncMock(return_value=[])),
     ):
         mock_settings.ANTHROPIC_API_KEY = "sk-test"
         result = await _apply_tags_to_contacts(db, test_user.id)
@@ -258,10 +258,10 @@ async def test_archived_contacts_excluded_when_no_explicit_ids(
     )
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["Crypto"]),
         ) as mock_assign,
     ):
@@ -285,10 +285,10 @@ async def test_second_tier_contacts_excluded_when_no_explicit_ids(
     await _make_contact(db, test_user.id, tags=["2nd tier"])
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["Crypto"]),
         ) as mock_assign,
     ):
@@ -313,10 +313,10 @@ async def test_explicit_contact_ids_includes_archived(
     )
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["Crypto"]),
         ),
     ):
@@ -341,10 +341,10 @@ async def test_other_users_contacts_not_tagged(
     theirs = await _make_contact(db, other.id, tags=None)
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=["Crypto"]),
         ) as mock_assign,
     ):
@@ -388,10 +388,10 @@ async def test_interaction_topics_passed_to_assign_tags(
         return ["Crypto"]
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(side_effect=fake_assign),
         ),
     ):
@@ -426,10 +426,10 @@ async def test_per_contact_assign_failure_recorded_in_errors(
         return ["Crypto"]
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(side_effect=fake_assign),
         ),
     ):
@@ -457,10 +457,10 @@ async def test_zero_tagged_uses_finished_with_issues_title(
     await _make_contact(db, test_user.id, tags=None)
 
     with (
-        patch("app.services.task_jobs.tagging.app_settings") as mock_settings,
-        patch("app.services.task_jobs.tagging._get_anthropic_client", return_value=object()),
+        patch("app.tagging.tasks.app_settings") as mock_settings,
+        patch("app.tagging.tasks._get_anthropic_client", return_value=object()),
         patch(
-            "app.services.task_jobs.tagging.assign_tags",
+            "app.tagging.tasks.assign_tags",
             new=AsyncMock(return_value=[]),
         ),
     ):
@@ -497,11 +497,11 @@ def test_apply_tags_retries_and_does_not_notify_before_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.tagging._apply_tags_to_contacts",
+            "app.tagging.tasks._apply_tags_to_contacts",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
-        patch("app.services.task_jobs.tagging.task_session") as mock_session,
-        patch("app.services.task_jobs.tagging.notify_tagging_failure") as mock_notify,
+        patch("app.tagging.tasks.task_session") as mock_session,
+        patch("app.tagging.tasks.notify_tagging_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -520,11 +520,11 @@ def test_apply_tags_notifies_when_retries_exhausted():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.tagging._apply_tags_to_contacts",
+            "app.tagging.tasks._apply_tags_to_contacts",
             new=AsyncMock(side_effect=RuntimeError("boom")),
         ),
-        patch("app.services.task_jobs.tagging.task_session") as mock_session,
-        patch("app.services.task_jobs.tagging.notify_tagging_failure") as mock_notify,
+        patch("app.tagging.tasks.task_session") as mock_session,
+        patch("app.tagging.tasks.notify_tagging_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -549,11 +549,11 @@ def test_apply_tags_soft_time_limit_returns_timeout_sentinel():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.tagging._apply_tags_to_contacts",
+            "app.tagging.tasks._apply_tags_to_contacts",
             new=AsyncMock(side_effect=SoftTimeLimitExceeded()),
         ),
-        patch("app.services.task_jobs.tagging.task_session") as mock_session,
-        patch("app.services.task_jobs.tagging.notify_tagging_failure") as mock_notify,
+        patch("app.tagging.tasks.task_session") as mock_session,
+        patch("app.tagging.tasks.notify_tagging_failure") as mock_notify,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -573,10 +573,10 @@ def test_apply_tags_runs_wrapper_and_returns_impl_result():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.tagging._apply_tags_to_contacts",
+            "app.tagging.tasks._apply_tags_to_contacts",
             new=AsyncMock(return_value={"status": "ok", "tagged_count": 7}),
         ),
-        patch("app.services.task_jobs.tagging.task_session") as mock_session,
+        patch("app.tagging.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()

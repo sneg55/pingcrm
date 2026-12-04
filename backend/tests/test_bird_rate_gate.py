@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.integrations.bird import (
+from app.twitter.bird import (
     _gate_key,
     _is_rate_gated,
     _set_rate_gate,

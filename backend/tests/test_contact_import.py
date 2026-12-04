@@ -1,4 +1,4 @@
-"""Tests for app/services/contact_import.py."""
+"""Tests for app/contacts/importer.py."""
 from __future__ import annotations
 
 import uuid
@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.interaction import Interaction
 from app.models.user import User
-from app.services.contact_import import (
+from app.contacts.importer import (
     _normalize_linkedin_name,
     import_csv,
     import_linkedin_connections,

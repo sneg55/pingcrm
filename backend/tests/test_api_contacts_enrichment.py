@@ -9,7 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.apollo import ApolloError
+from app.contacts.apollo import ApolloError
 from app.models.contact import Contact
 from app.models.organization import Organization
 from app.models.user import User
@@ -97,7 +97,7 @@ async def test_enrich_fills_empty_fields_only(
     }
 
     with patch(
-        "app.integrations.apollo.enrich_person",
+        "app.contacts.apollo.enrich_person",
         new=AsyncMock(return_value=apollo_payload),
     ):
         resp = await client.post(
@@ -135,7 +135,7 @@ async def test_enrich_no_match_returns_empty_fields_updated(
     await db.commit()
 
     with patch(
-        "app.integrations.apollo.enrich_person",
+        "app.contacts.apollo.enrich_person",
         new=AsyncMock(return_value={}),
     ):
         resp = await client.post(
@@ -157,7 +157,7 @@ async def test_enrich_apollo_error_propagates_status(
     await db.commit()
 
     with patch(
-        "app.integrations.apollo.enrich_person",
+        "app.contacts.apollo.enrich_person",
         new=AsyncMock(side_effect=ApolloError("rate limited", status_code=429)),
     ):
         resp = await client.post(
@@ -177,7 +177,7 @@ async def test_enrich_apollo_error_without_status_defaults_to_502(
     await db.commit()
 
     with patch(
-        "app.integrations.apollo.enrich_person",
+        "app.contacts.apollo.enrich_person",
         new=AsyncMock(side_effect=ApolloError("upstream broke")),
     ):
         resp = await client.post(
@@ -202,7 +202,7 @@ async def test_enrich_uses_linkedin_when_no_emails(
     await db.commit()
 
     mock_enrich = AsyncMock(return_value={"title": "Engineer"})
-    with patch("app.integrations.apollo.enrich_person", new=mock_enrich):
+    with patch("app.contacts.apollo.enrich_person", new=mock_enrich):
         resp = await client.post(
             f"/api/v1/contacts/{c.id}/enrich", headers=auth_headers
         )
@@ -271,7 +271,7 @@ async def test_extract_bio_updates_name_and_title(
         "title": "Construction Engineer",
     }
     with patch(
-        "app.services.bio_extractor.extract_from_bios",
+        "app.contacts.bio_extractor.extract_from_bios",
         new=AsyncMock(return_value=extracted),
     ):
         resp = await client.post(
@@ -309,7 +309,7 @@ async def test_extract_bio_preserves_existing_title(
     await db.commit()
 
     with patch(
-        "app.services.bio_extractor.extract_from_bios",
+        "app.contacts.bio_extractor.extract_from_bios",
         new=AsyncMock(return_value={"title": "Junior Coder"}),
     ):
         resp = await client.post(
@@ -331,7 +331,7 @@ async def test_extract_bio_no_extractions(
     await db.commit()
 
     with patch(
-        "app.services.bio_extractor.extract_from_bios",
+        "app.contacts.bio_extractor.extract_from_bios",
         new=AsyncMock(return_value={}),
     ):
         resp = await client.post(
@@ -367,10 +367,10 @@ async def test_extract_bio_creates_organization_and_enriches_it(
         "company_location": "Remote",
     }
     with patch(
-        "app.services.bio_extractor.extract_from_bios",
+        "app.contacts.bio_extractor.extract_from_bios",
         new=AsyncMock(return_value=extracted),
     ), patch(
-        "app.services.organization_service.download_org_logo",
+        "app.organizations.service.download_org_logo",
         new=AsyncMock(return_value=None),
     ):
         resp = await client.post(

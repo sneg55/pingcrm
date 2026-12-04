@@ -1,7 +1,7 @@
-"""Tests for app.services.org_identity_scoring."""
+"""Tests for app.organizations.identity_scoring."""
 import pytest
 
-from app.services.org_identity_scoring import (
+from app.organizations.identity_scoring import (
     _normalize_linkedin_url,
     _normalize_website,
     _same_non_generic_domain,
@@ -56,7 +56,7 @@ def test_same_non_generic_domain(domain_a, domain_b, expected):
     assert _same_non_generic_domain(domain_a, domain_b) is expected
 
 
-from app.services.org_identity_scoring import _same_linkedin
+from app.organizations.identity_scoring import _same_linkedin
 
 
 @pytest.mark.parametrize(
@@ -89,7 +89,7 @@ def test_same_linkedin(url_a, url_b, expected):
 from dataclasses import dataclass
 from typing import Optional
 
-from app.services.org_identity_scoring import compute_org_adaptive_score
+from app.organizations.identity_scoring import compute_org_adaptive_score
 
 
 @dataclass
@@ -150,7 +150,7 @@ def test_score_completely_different_low():
     assert compute_org_adaptive_score(a, b) < 0.30
 
 
-from app.services.org_identity_scoring import _shares_anchor
+from app.organizations.identity_scoring import _shares_anchor
 
 
 def test_shares_anchor_name_prefix():

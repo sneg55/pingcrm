@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.followups.
+"""Unit tests for app.followups.tasks.
 
 These tests exercise the lifted impl coroutines against a real Postgres test
 database (via the conftest ``db`` fixture). External services
@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.follow_up import FollowUpSuggestion
 from app.models.user import User
-from app.services.task_jobs.followups import (
+from app.followups.tasks import (
     _generate_suggestions_all,
     _generate_weekly_suggestions,
     _reactivate_snoozed_suggestions,
@@ -55,11 +55,11 @@ async def test_generate_weekly_zero_suggestions_no_notify(
     """No suggestions returned → notify_new_suggestions must not be called."""
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=[]),
         ) as mock_gen,
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ) as mock_notify,
     ):
@@ -80,11 +80,11 @@ async def test_generate_weekly_with_suggestions_notifies(
     fake_suggestions = ["s1", "s2", "s3"]
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=fake_suggestions),
         ),
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ) as mock_notify,
     ):
@@ -104,11 +104,11 @@ async def test_generate_weekly_passes_priority_settings(
 
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=[]),
         ) as mock_gen,
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ),
     ):
@@ -128,7 +128,7 @@ async def test_generate_weekly_passes_priority_settings(
 async def test_send_weekly_digests_empty_db(db: AsyncSession):
     """No users → sent=0, errors=0."""
     with patch(
-        "app.services.task_jobs.followups.send_weekly_digest",
+        "app.followups.tasks.send_weekly_digest",
         new=AsyncMock(),
     ) as mock_send:
         result = await _send_weekly_digests(db)
@@ -146,7 +146,7 @@ async def test_send_weekly_digests_all_succeed(
     await user_factory()
 
     with patch(
-        "app.services.task_jobs.followups.send_weekly_digest",
+        "app.followups.tasks.send_weekly_digest",
         new=AsyncMock(),
     ) as mock_send:
         result = await _send_weekly_digests(db)
@@ -168,7 +168,7 @@ async def test_send_weekly_digests_partial_failure_increments_errors(
             raise RuntimeError("digest broke")
 
     with patch(
-        "app.services.task_jobs.followups.send_weekly_digest",
+        "app.followups.tasks.send_weekly_digest",
         new=AsyncMock(side_effect=fake_send),
     ):
         result = await _send_weekly_digests(db)
@@ -185,11 +185,11 @@ async def test_send_weekly_digests_partial_failure_increments_errors(
 async def test_generate_all_empty_db(db: AsyncSession):
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=[]),
         ) as mock_gen,
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ),
     ):
@@ -210,11 +210,11 @@ async def test_generate_all_sums_counts_across_users(
     # Each user gets 2 suggestions → 6 total
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=["a", "b"]),
         ),
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ) as mock_notify,
     ):
@@ -239,11 +239,11 @@ async def test_generate_all_swallows_per_user_exception(
 
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(side_effect=fake_gen),
         ),
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ) as mock_notify,
     ):
@@ -262,11 +262,11 @@ async def test_generate_all_skips_notify_for_empty_results(
     """If a user has zero suggestions, notify must not be called for them."""
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=[]),
         ),
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(),
         ) as mock_notify,
     ):
@@ -453,11 +453,11 @@ def test_generate_weekly_runs_wrapper_and_returns_impl_result():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.followups._generate_weekly_suggestions",
+            "app.followups.tasks._generate_weekly_suggestions",
             new=AsyncMock(return_value={"status": "ok", "generated": 4}),
         ),
         patch(
-            "app.services.task_jobs.followups.task_session",
+            "app.followups.tasks.task_session",
         ) as mock_session,
     ):
         cm = AsyncMock()
@@ -475,11 +475,11 @@ def test_generate_weekly_retries_on_failure():
     uid = str(uuid.uuid4())
     with (
         patch(
-            "app.services.task_jobs.followups._generate_weekly_suggestions",
+            "app.followups.tasks._generate_weekly_suggestions",
             new=AsyncMock(side_effect=RuntimeError("nope")),
         ),
         patch(
-            "app.services.task_jobs.followups.task_session",
+            "app.followups.tasks.task_session",
         ) as mock_session,
     ):
         cm = AsyncMock()
@@ -494,11 +494,11 @@ def test_generate_weekly_retries_on_failure():
 def test_send_weekly_digests_wrapper_returns_impl_result():
     with (
         patch(
-            "app.services.task_jobs.followups._send_weekly_digests",
+            "app.followups.tasks._send_weekly_digests",
             new=AsyncMock(return_value={"sent": 7, "errors": 1}),
         ),
         patch(
-            "app.services.task_jobs.followups.task_session",
+            "app.followups.tasks.task_session",
         ) as mock_session,
     ):
         cm = AsyncMock()
@@ -514,11 +514,11 @@ def test_send_weekly_digests_wrapper_returns_impl_result():
 def test_generate_suggestions_all_wrapper_returns_impl_result():
     with (
         patch(
-            "app.services.task_jobs.followups._generate_suggestions_all",
+            "app.followups.tasks._generate_suggestions_all",
             new=AsyncMock(return_value={"generated": 12, "errors": 0}),
         ),
         patch(
-            "app.services.task_jobs.followups.task_session",
+            "app.followups.tasks.task_session",
         ) as mock_session,
     ):
         cm = AsyncMock()
@@ -535,11 +535,11 @@ def test_reactivate_snoozed_suggestions_wrapper_returns_count_dict():
     """Wrapper wraps the raw int count in a ``{"reactivated": N}`` dict."""
     with (
         patch(
-            "app.services.task_jobs.followups._reactivate_snoozed_suggestions",
+            "app.followups.tasks._reactivate_snoozed_suggestions",
             new=AsyncMock(return_value=5),
         ),
         patch(
-            "app.services.task_jobs.followups.task_session",
+            "app.followups.tasks.task_session",
         ) as mock_session,
     ):
         cm = AsyncMock()
@@ -570,11 +570,11 @@ async def test_generate_weekly_persists_via_db_commit(
 
     with (
         patch(
-            "app.services.task_jobs.followups.generate_suggestions",
+            "app.followups.tasks.generate_suggestions",
             new=AsyncMock(return_value=["one"]),
         ),
         patch(
-            "app.services.task_jobs.followups.notify_new_suggestions",
+            "app.followups.tasks.notify_new_suggestions",
             new=AsyncMock(side_effect=fake_notify),
         ),
     ):
@@ -607,17 +607,17 @@ def test_reactivate_wrapper_logs_count(caplog):
 
     with (
         patch(
-            "app.services.task_jobs.followups._reactivate_snoozed_suggestions",
+            "app.followups.tasks._reactivate_snoozed_suggestions",
             new=AsyncMock(return_value=3),
         ),
-        patch("app.services.task_jobs.followups.task_session") as mock_session,
+        patch("app.followups.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
         cm.__aexit__.return_value = None
         mock_session.return_value = cm
 
-        with caplog.at_level(logging.INFO, logger="app.services.task_jobs.common"):
+        with caplog.at_level(logging.INFO, logger="app.tasks.common"):
             reactivate_snoozed_suggestions()
 
     assert any(

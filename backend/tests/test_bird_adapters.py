@@ -1,4 +1,4 @@
-"""Unit tests for the bird CLI adapter functions in app.integrations.bird.
+"""Unit tests for the bird CLI adapter functions in app.twitter.bird.
 
 All tests mock _run_bird so no bird CLI binary is required.
 """
@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.integrations.bird import BirdResult
+from app.twitter.bird import BirdResult
 
 
 # ---------------------------------------------------------------------------
@@ -23,8 +23,8 @@ async def test_fetch_mentions_bird_success():
         {"id": "123", "authorId": "456", "text": "Hey @sawinyh", "createdAt": "2026-03-24T10:00:00Z"},
         {"id": "124", "authorId": "789", "text": "Thanks @sawinyh!", "createdAt": "2026-03-24T11:00:00Z"},
     ]
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
-        from app.integrations.bird import fetch_mentions_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
+        from app.twitter.bird import fetch_mentions_bird
         result, err = await fetch_mentions_bird("sawinyh", count=10, auth_token="x", ct0="y")
 
     assert err is None
@@ -40,8 +40,8 @@ async def test_fetch_mentions_bird_success():
 @pytest.mark.asyncio
 async def test_fetch_mentions_bird_empty_on_failure():
     """bird CLI fails → empty list with error string."""
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird mentions: exit code 1")):
-        from app.integrations.bird import fetch_mentions_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird mentions: exit code 1")):
+        from app.twitter.bird import fetch_mentions_bird
         result, err = await fetch_mentions_bird("sawinyh", auth_token="x", ct0="y")
 
     assert result == []
@@ -51,9 +51,9 @@ async def test_fetch_mentions_bird_empty_on_failure():
 @pytest.mark.asyncio
 async def test_fetch_mentions_bird_empty_handle():
     """Empty handle → short-circuits to empty list without calling _run_bird."""
-    from app.integrations.bird import fetch_mentions_bird
+    from app.twitter.bird import fetch_mentions_bird
 
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock) as mock_run:
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock) as mock_run:
         result, err = await fetch_mentions_bird("", auth_token="x", ct0="y")
 
     assert result == []
@@ -67,8 +67,8 @@ async def test_fetch_mentions_bird_strips_at_prefix():
     mock_data = [
         {"id": "500", "authorId": "111", "text": "hi @sawinyh", "createdAt": "2026-03-24T10:00:00Z"},
     ]
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)) as mock_run:
-        from app.integrations.bird import fetch_mentions_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)) as mock_run:
+        from app.twitter.bird import fetch_mentions_bird
         result, err = await fetch_mentions_bird("@sawinyh", count=5, auth_token="x", ct0="y")
 
     assert len(result) == 1
@@ -89,8 +89,8 @@ async def test_fetch_user_replies_bird_filters_to_replies():
         {"id": "100", "text": "Regular tweet", "createdAt": "2026-03-24T10:00:00Z"},
         {"id": "101", "text": "@someone reply", "createdAt": "2026-03-24T11:00:00Z", "inReplyToId": "999"},
     ]
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
-        from app.integrations.bird import fetch_user_replies_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
+        from app.twitter.bird import fetch_user_replies_bird
         result, err = await fetch_user_replies_bird("sawinyh", auth_token="x", ct0="y")
 
     assert err is None
@@ -106,8 +106,8 @@ async def test_fetch_user_replies_bird_no_replies():
         {"id": "200", "text": "Just a thought", "createdAt": "2026-03-24T10:00:00Z"},
         {"id": "201", "text": "Another tweet", "createdAt": "2026-03-24T11:00:00Z"},
     ]
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
-        from app.integrations.bird import fetch_user_replies_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=mock_data, error=None)):
+        from app.twitter.bird import fetch_user_replies_bird
         result, err = await fetch_user_replies_bird("sawinyh", auth_token="x", ct0="y")
 
     assert result == []
@@ -117,8 +117,8 @@ async def test_fetch_user_replies_bird_no_replies():
 @pytest.mark.asyncio
 async def test_fetch_user_replies_bird_empty_on_failure():
     """bird CLI fails → empty list with error string."""
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird user-tweets: exit code 1")):
-        from app.integrations.bird import fetch_user_replies_bird
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock, return_value=BirdResult(data=None, error="bird user-tweets: exit code 1")):
+        from app.twitter.bird import fetch_user_replies_bird
         result, err = await fetch_user_replies_bird("sawinyh", auth_token="x", ct0="y")
 
     assert result == []
@@ -128,9 +128,9 @@ async def test_fetch_user_replies_bird_empty_on_failure():
 @pytest.mark.asyncio
 async def test_fetch_user_replies_bird_empty_handle():
     """Empty handle → short-circuits to empty list."""
-    from app.integrations.bird import fetch_user_replies_bird
+    from app.twitter.bird import fetch_user_replies_bird
 
-    with patch("app.integrations.bird._run_bird", new_callable=AsyncMock) as mock_run:
+    with patch("app.twitter.bird._run_bird", new_callable=AsyncMock) as mock_run:
         result, err = await fetch_user_replies_bird("", auth_token="x", ct0="y")
 
     assert result == []

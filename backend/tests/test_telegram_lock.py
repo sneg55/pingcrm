@@ -47,7 +47,7 @@ def _get_value(r: fakeredis.FakeRedis, user_id: str) -> bytes | None:
 
 def test_wrong_token_does_not_delete(fr):
     """A wrong token must not delete the lock — core correctness requirement."""
-    from app.services.task_jobs.telegram import _RELEASE_LOCK_LUA
+    from app.telegram.tasks import _RELEASE_LOCK_LUA
 
     user_id = "user-abc"
     real_token = "correct-token"
@@ -63,7 +63,7 @@ def test_wrong_token_does_not_delete(fr):
 
 def test_correct_token_deletes_lock(fr):
     """The correct token must successfully delete the lock."""
-    from app.services.task_jobs.telegram import _RELEASE_LOCK_LUA
+    from app.telegram.tasks import _RELEASE_LOCK_LUA
 
     user_id = "user-abc"
     token = "correct-token"
@@ -78,7 +78,7 @@ def test_correct_token_deletes_lock(fr):
 
 def test_release_absent_lock_returns_zero(fr):
     """Releasing a non-existent lock must return 0 (idempotent, safe)."""
-    from app.services.task_jobs.telegram import _RELEASE_LOCK_LUA
+    from app.telegram.tasks import _RELEASE_LOCK_LUA
 
     result = fr.eval(_RELEASE_LOCK_LUA, 1, "tg_sync_lock:no-user", "any-token")
     assert result == 0
@@ -86,7 +86,7 @@ def test_release_absent_lock_returns_zero(fr):
 
 def test_stale_task_cannot_steal_newer_lock(fr):
     """Simulate task A's lock expiring, task B re-acquiring, then stale A trying to release."""
-    from app.services.task_jobs.telegram import _RELEASE_LOCK_LUA
+    from app.telegram.tasks import _RELEASE_LOCK_LUA
 
     user_id = "user-overlap"
     token_a = "token-task-a"
@@ -123,7 +123,7 @@ def test_empty_token_is_noop(fr):
     with _make_release_lock_context(fr), \
          unittest.mock.patch("app.core.config.settings") as s:
         s.REDIS_URL = "redis://localhost"
-        from app.services.task_jobs.telegram import _release_lock
+        from app.telegram.tasks import _release_lock
         result = _release_lock("user-empty", "")
 
     assert result is False
@@ -137,7 +137,7 @@ def test_helper_returns_true_on_correct_token(fr):
     with _make_release_lock_context(fr), \
          unittest.mock.patch("app.core.config.settings") as s:
         s.REDIS_URL = "redis://localhost"
-        from app.services.task_jobs.telegram import _release_lock
+        from app.telegram.tasks import _release_lock
         result = _release_lock("user-helper", "helper-token")
 
     assert result is True
@@ -151,7 +151,7 @@ def test_helper_returns_false_on_wrong_token(fr):
     with _make_release_lock_context(fr), \
          unittest.mock.patch("app.core.config.settings") as s:
         s.REDIS_URL = "redis://localhost"
-        from app.services.task_jobs.telegram import _release_lock
+        from app.telegram.tasks import _release_lock
         result = _release_lock("user-mismatch", "wrong-token")
 
     assert result is False

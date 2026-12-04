@@ -30,7 +30,7 @@ async def test_send_telegram_message_success(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.send_telegram_message",
+        "app.telegram.client.send_telegram_message",
         new=AsyncMock(return_value={"sent": True, "message_id": 12345}),
     ):
         resp = await client.post(
@@ -116,7 +116,7 @@ async def test_send_message_creates_interaction(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.send_telegram_message",
+        "app.telegram.client.send_telegram_message",
         new=AsyncMock(return_value={"sent": True, "message_id": 99}),
     ):
         resp = await client.post(
@@ -152,7 +152,7 @@ async def test_send_message_telegram_runtime_error(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.send_telegram_message",
+        "app.telegram.client.send_telegram_message",
         new=AsyncMock(side_effect=RuntimeError("No Telegram session")),
     ):
         resp = await client.post(
@@ -169,7 +169,7 @@ async def test_send_message_telegram_runtime_error(
 async def test_send_message_telegram_rate_limit_returns_429_and_notifies(
     client: AsyncClient, db: AsyncSession, test_user: User, test_contact: Contact
 ):
-    from app.integrations.telegram_errors import TelegramRateLimitError
+    from app.telegram.errors import TelegramRateLimitError
     from app.models.notification import Notification
 
     test_contact.telegram_username = "johndoe"
@@ -183,7 +183,7 @@ async def test_send_message_telegram_rate_limit_returns_429_and_notifies(
     message = "Telegram rate limit: please wait 2m before sending messages."
 
     with patch(
-        "app.integrations.telegram.send_telegram_message",
+        "app.telegram.client.send_telegram_message",
         new=AsyncMock(side_effect=TelegramRateLimitError(message, 120)),
     ):
         resp = await client.post(

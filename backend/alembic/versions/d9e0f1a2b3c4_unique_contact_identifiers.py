@@ -6,7 +6,7 @@ Create Date: 2026-04-27
 
 Belt-and-suspenders against duplicate contacts on the twitter and linkedin
 axes where exact matches are duplicates. App-level prevention lives in
-app.services.contact_resolver; these indexes catch anything that bypasses it.
+app.contacts.resolver; these indexes catch anything that bypasses it.
 
 Telegram already has equivalent indexes from prior migrations
 (uq_contacts_telegram_user_id_per_user, uq_contacts_telegram_username_per_user).

@@ -1,4 +1,4 @@
-"""Tests for the bird CLI integration wrapper (app/integrations/bird.py).
+"""Tests for the bird CLI integration wrapper (app/twitter/bird.py).
 
 All subprocess calls are mocked — the bird CLI binary is an external
 dependency and is not required to be installed for tests to pass.
@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import app.integrations.bird as bird_mod
-from app.integrations.bird import (
+import app.twitter.bird as bird_mod
+from app.twitter.bird import (
     BirdResult,
     _extract_tweets,
     _run_bird,
@@ -401,7 +401,7 @@ async def test_run_bird_passes_cookie_flags(monkeypatch):
         captured["args"] = args
         return proc
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
 
     async def _wait_for(coro, timeout):
         return await coro
@@ -437,7 +437,7 @@ async def test_run_bird_returns_error_on_nonzero_exit(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     result = await _bird._run_bird(
         "mentions", "-u", "@alice", auth_token="a", ct0="b",
     )
@@ -467,7 +467,7 @@ async def test_verify_cookies_does_not_pass_json_flag_to_whoami(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     assert await _bird.verify_cookies("a", "b") is True
     assert "--json" not in captured["args"]
     assert "whoami" in captured["args"]
@@ -487,7 +487,7 @@ async def test_verify_cookies_true_on_exit_zero(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     assert await _bird.verify_cookies("a", "b") is True
 
 
@@ -505,7 +505,7 @@ async def test_verify_cookies_false_on_exit_nonzero(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     assert await _bird.verify_cookies("a", "b") is False
 
 
@@ -526,7 +526,7 @@ async def test_fetch_mentions_returns_list_and_none_error(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     mentions, err = await _bird.fetch_mentions_bird(
         "alice", count=10, auth_token="a", ct0="b",
     )
@@ -546,7 +546,7 @@ async def test_fetch_mentions_returns_error_string_on_failure(monkeypatch):
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     mentions, err = await _bird.fetch_mentions_bird(
         "alice", count=10, auth_token="a", ct0="b",
     )
@@ -566,7 +566,7 @@ async def test_fetch_user_profile_returns_empty_and_error_on_bird_failure(monkey
     monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
     monkeypatch.setattr("asyncio.wait_for", _wait_for)
 
-    import app.integrations.bird as _bird
+    import app.twitter.bird as _bird
     profile, err = await _bird.fetch_user_profile_bird("alice", auth_token="a", ct0="b")
     assert profile == {}
     assert err is not None

@@ -17,7 +17,7 @@ def _enqueue_geocode(session: Session, flush_context) -> None:
     # app.models.__init__ -> listeners -> task_jobs.geocoding -> models.contact
     # With the import inside the handler, the module graph is resolved before
     # the listener ever runs.
-    from app.services.task_jobs.geocoding import geocode_contact
+    from app.geocoding.tasks import geocode_contact
 
     targets: list[Contact] = []
     for obj in session.new:

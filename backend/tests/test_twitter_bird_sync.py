@@ -28,8 +28,8 @@ async def test_sync_mentions_creates_notification_on_bird_unavailable(db: AsyncS
     test_user.twitter_username = "testuser"
     await db.commit()
 
-    with patch("app.integrations.bird.is_available", return_value=False):
-        from app.integrations.twitter import sync_twitter_mentions
+    with patch("app.twitter.bird.is_available", return_value=False):
+        from app.twitter.client import sync_twitter_mentions
         result = await sync_twitter_mentions(test_user, db)
 
     assert result == 0
@@ -48,8 +48,8 @@ async def test_sync_mentions_notification_links_to_settings(db: AsyncSession, te
     test_user.twitter_username = "testuser"
     await db.commit()
 
-    with patch("app.integrations.bird.is_available", return_value=False):
-        from app.integrations.twitter import sync_twitter_mentions
+    with patch("app.twitter.bird.is_available", return_value=False):
+        from app.twitter.client import sync_twitter_mentions
         await sync_twitter_mentions(test_user, db)
 
     notifs_result = await db.execute(
@@ -66,7 +66,7 @@ async def test_sync_mentions_no_username_returns_zero(db: AsyncSession, test_use
     test_user.twitter_username = None
     await db.commit()
 
-    from app.integrations.twitter import sync_twitter_mentions
+    from app.twitter.client import sync_twitter_mentions
     result = await sync_twitter_mentions(test_user, db)
 
     assert result == 0
@@ -83,8 +83,8 @@ async def test_sync_replies_creates_notification_on_bird_unavailable(db: AsyncSe
     test_user.twitter_username = "testuser"
     await db.commit()
 
-    with patch("app.integrations.bird.is_available", return_value=False):
-        from app.integrations.twitter import sync_twitter_replies
+    with patch("app.twitter.bird.is_available", return_value=False):
+        from app.twitter.client import sync_twitter_replies
         result = await sync_twitter_replies(test_user, db)
 
     assert result == 0
@@ -103,8 +103,8 @@ async def test_sync_replies_notification_links_to_settings(db: AsyncSession, tes
     test_user.twitter_username = "testuser"
     await db.commit()
 
-    with patch("app.integrations.bird.is_available", return_value=False):
-        from app.integrations.twitter import sync_twitter_replies
+    with patch("app.twitter.bird.is_available", return_value=False):
+        from app.twitter.client import sync_twitter_replies
         await sync_twitter_replies(test_user, db)
 
     notifs_result = await db.execute(
@@ -121,7 +121,7 @@ async def test_sync_replies_no_username_returns_zero(db: AsyncSession, test_user
     test_user.twitter_username = None
     await db.commit()
 
-    from app.integrations.twitter import sync_twitter_replies
+    from app.twitter.client import sync_twitter_replies
     result = await sync_twitter_replies(test_user, db)
 
     assert result == 0
@@ -147,24 +147,24 @@ async def test_mention_cursor_saved_after_sync(db: AsyncSession, test_user: User
     ]
 
     with (
-        patch("app.integrations.bird.is_available", return_value=True),
+        patch("app.twitter.bird.is_available", return_value=True),
         patch(
-            "app.integrations.bird.fetch_mentions_bird",
+            "app.twitter.bird.fetch_mentions_bird",
             new_callable=AsyncMock,
             return_value=(mock_mentions, None),
         ),
         patch(
-            "app.integrations.twitter_bird_sync._build_twitter_id_to_contact_map",
+            "app.twitter.bird_sync._build_twitter_id_to_contact_map",
             new_callable=AsyncMock,
             return_value={},
         ),
         patch(
-            "app.integrations.twitter_bird_sync._user_bearer_headers",
+            "app.twitter.bird_sync._user_bearer_headers",
             new_callable=AsyncMock,
             return_value={},
         ),
     ):
-        from app.integrations.twitter import sync_twitter_mentions
+        from app.twitter.client import sync_twitter_mentions
         await sync_twitter_mentions(test_user, db)
 
     await db.refresh(test_user)
@@ -189,24 +189,24 @@ async def test_reply_cursor_saved_after_sync(db: AsyncSession, test_user: User):
     await db.commit()
 
     with (
-        patch("app.integrations.bird.is_available", return_value=True),
+        patch("app.twitter.bird.is_available", return_value=True),
         patch(
-            "app.integrations.bird.fetch_user_replies_bird",
+            "app.twitter.bird.fetch_user_replies_bird",
             new_callable=AsyncMock,
             return_value=(mock_replies, None),
         ),
         patch(
-            "app.integrations.twitter_bird_sync._build_twitter_id_to_contact_map",
+            "app.twitter.bird_sync._build_twitter_id_to_contact_map",
             new_callable=AsyncMock,
             return_value={},
         ),
         patch(
-            "app.integrations.twitter_bird_sync._user_bearer_headers",
+            "app.twitter.bird_sync._user_bearer_headers",
             new_callable=AsyncMock,
             return_value={},
         ),
     ):
-        from app.integrations.twitter import sync_twitter_replies
+        from app.twitter.client import sync_twitter_replies
         await sync_twitter_replies(test_user, db)
 
     await db.refresh(test_user)
@@ -224,14 +224,14 @@ async def test_mention_cursor_not_saved_when_no_mentions(db: AsyncSession, test_
     await db.commit()
 
     with (
-        patch("app.integrations.bird.is_available", return_value=True),
+        patch("app.twitter.bird.is_available", return_value=True),
         patch(
-            "app.integrations.bird.fetch_mentions_bird",
+            "app.twitter.bird.fetch_mentions_bird",
             new_callable=AsyncMock,
             return_value=([], None),
         ),
     ):
-        from app.integrations.twitter import sync_twitter_mentions
+        from app.twitter.client import sync_twitter_mentions
         result = await sync_twitter_mentions(test_user, db)
 
     await db.refresh(test_user)
@@ -253,15 +253,15 @@ async def test_mentions_sync_makes_no_oauth_calls(db: AsyncSession, test_user: U
     await db.commit()
 
     with (
-        patch("app.integrations.bird.is_available", return_value=True),
+        patch("app.twitter.bird.is_available", return_value=True),
         patch(
-            "app.integrations.bird.fetch_mentions_bird",
+            "app.twitter.bird.fetch_mentions_bird",
             new_callable=AsyncMock,
             return_value=([], None),
         ),
         patch("httpx.AsyncClient") as mock_httpx,
     ):
-        from app.integrations.twitter import sync_twitter_mentions
+        from app.twitter.client import sync_twitter_mentions
         await sync_twitter_mentions(test_user, db)
 
     mock_httpx.assert_not_called()
@@ -276,15 +276,15 @@ async def test_replies_sync_makes_no_oauth_calls(db: AsyncSession, test_user: Us
     await db.commit()
 
     with (
-        patch("app.integrations.bird.is_available", return_value=True),
+        patch("app.twitter.bird.is_available", return_value=True),
         patch(
-            "app.integrations.bird.fetch_user_replies_bird",
+            "app.twitter.bird.fetch_user_replies_bird",
             new_callable=AsyncMock,
             return_value=([], None),
         ),
         patch("httpx.AsyncClient") as mock_httpx,
     ):
-        from app.integrations.twitter import sync_twitter_replies
+        from app.twitter.client import sync_twitter_replies
         await sync_twitter_replies(test_user, db)
 
     mock_httpx.assert_not_called()
@@ -298,8 +298,8 @@ async def test_replies_sync_makes_no_oauth_calls(db: AsyncSession, test_user: Us
 @pytest.mark.asyncio
 async def test_mention_sync_flips_status_when_whoami_fails(db_session, user_factory, monkeypatch):
     """When bird mention call fails AND whoami also fails, status flips to expired + 1 notification."""
-    from app.integrations.twitter import sync_twitter_mentions
-    from app.services import bird_session
+    from app.twitter.client import sync_twitter_mentions
+    from app.twitter import bird_session
 
     user = await user_factory(
         twitter_username="alice",
@@ -316,9 +316,9 @@ async def test_mention_sync_flips_status_when_whoami_fails(db_session, user_fact
     async def _fake_verify(auth_token, ct0):
         return False
 
-    monkeypatch.setattr("app.integrations.bird.fetch_mentions_bird", _fake_fetch)
-    monkeypatch.setattr("app.services.bird_session.verify_cookies", _fake_verify)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_mentions_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird_session.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     await sync_twitter_mentions(user, db_session)
 
@@ -339,8 +339,8 @@ async def test_mention_sync_transient_failure_leaves_status_connected(
     db_session, user_factory, monkeypatch,
 ):
     """When bird fails but whoami succeeds → transient, no status change, no notification."""
-    from app.integrations.twitter import sync_twitter_mentions
-    from app.services import bird_session
+    from app.twitter.client import sync_twitter_mentions
+    from app.twitter import bird_session
 
     user = await user_factory(
         twitter_username="alice",
@@ -357,9 +357,9 @@ async def test_mention_sync_transient_failure_leaves_status_connected(
     async def _fake_verify(auth_token, ct0):
         return True
 
-    monkeypatch.setattr("app.integrations.bird.fetch_mentions_bird", _fake_fetch)
-    monkeypatch.setattr("app.services.bird_session.verify_cookies", _fake_verify)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_mentions_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird_session.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     await sync_twitter_mentions(user, db_session)
 
@@ -378,7 +378,7 @@ async def test_mention_sync_transient_failure_leaves_status_connected(
 async def test_mention_sync_skips_when_cookies_missing(
     db_session, user_factory, monkeypatch,
 ):
-    from app.integrations.twitter import sync_twitter_mentions
+    from app.twitter.client import sync_twitter_mentions
 
     user = await user_factory(
         twitter_username="alice",
@@ -393,8 +393,8 @@ async def test_mention_sync_skips_when_cookies_missing(
         called["n"] += 1
         return [], None
 
-    monkeypatch.setattr("app.integrations.bird.fetch_mentions_bird", _fake_fetch)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_mentions_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     result = await sync_twitter_mentions(user, db_session)
 
@@ -409,7 +409,7 @@ async def test_mention_sync_skips_when_cookies_missing(
 
 @pytest.mark.asyncio
 async def test_reply_sync_skips_when_cookies_missing(db_session, user_factory, monkeypatch):
-    from app.integrations.twitter import sync_twitter_replies
+    from app.twitter.client import sync_twitter_replies
 
     user = await user_factory(
         twitter_username="alice",
@@ -422,8 +422,8 @@ async def test_reply_sync_skips_when_cookies_missing(db_session, user_factory, m
     async def _fake_fetch(*a, **kw):
         called["n"] += 1
         return [], None
-    monkeypatch.setattr("app.integrations.bird.fetch_user_replies_bird", _fake_fetch)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_user_replies_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     result = await sync_twitter_replies(user, db_session)
     assert result == 0
@@ -434,8 +434,8 @@ async def test_reply_sync_skips_when_cookies_missing(db_session, user_factory, m
 async def test_reply_sync_transient_failure_leaves_status_connected(
     db_session, user_factory, monkeypatch,
 ):
-    from app.integrations.twitter import sync_twitter_replies
-    from app.services import bird_session
+    from app.twitter.client import sync_twitter_replies
+    from app.twitter import bird_session
 
     user = await user_factory(
         twitter_username="alice",
@@ -451,9 +451,9 @@ async def test_reply_sync_transient_failure_leaves_status_connected(
     async def _fake_verify(auth_token, ct0):
         return True
 
-    monkeypatch.setattr("app.integrations.bird.fetch_user_replies_bird", _fake_fetch)
-    monkeypatch.setattr("app.services.bird_session.verify_cookies", _fake_verify)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_user_replies_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird_session.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     await sync_twitter_replies(user, db_session)
     await db_session.refresh(user)
@@ -464,8 +464,8 @@ async def test_reply_sync_transient_failure_leaves_status_connected(
 async def test_reply_sync_flips_status_when_whoami_fails(
     db_session, user_factory, monkeypatch,
 ):
-    from app.integrations.twitter import sync_twitter_replies
-    from app.services import bird_session
+    from app.twitter.client import sync_twitter_replies
+    from app.twitter import bird_session
 
     user = await user_factory(
         twitter_username="alice",
@@ -481,9 +481,9 @@ async def test_reply_sync_flips_status_when_whoami_fails(
     async def _fake_verify(auth_token, ct0):
         return False
 
-    monkeypatch.setattr("app.integrations.bird.fetch_user_replies_bird", _fake_fetch)
-    monkeypatch.setattr("app.services.bird_session.verify_cookies", _fake_verify)
-    monkeypatch.setattr("app.integrations.bird.is_available", lambda: True)
+    monkeypatch.setattr("app.twitter.bird.fetch_user_replies_bird", _fake_fetch)
+    monkeypatch.setattr("app.twitter.bird_session.verify_cookies", _fake_verify)
+    monkeypatch.setattr("app.twitter.bird.is_available", lambda: True)
 
     await sync_twitter_replies(user, db_session)
     await db_session.refresh(user)
