@@ -38,9 +38,12 @@ def read_baseline() -> dict[str, int]:
     return entries
 
 
+def all_counts() -> dict[str, int]:
+    return {path: line_count(path) for path in tracked_source_files() if Path(path).exists()}
+
+
 def oversized() -> dict[str, int]:
-    counts = {path: line_count(path) for path in tracked_source_files() if Path(path).exists()}
-    return {path: count for path, count in counts.items() if count > MAX_LINES}
+    return {path: count for path, count in all_counts().items() if count > MAX_LINES}
 
 
 def write_baseline() -> None:
@@ -51,17 +54,18 @@ def write_baseline() -> None:
 
 def check() -> int:
     baseline = read_baseline()
-    current = oversized()
+    counts = all_counts()
+    current = {path: count for path, count in counts.items() if count > MAX_LINES}
     new_files = sorted(path for path in current if path not in baseline)
     grown = sorted(path for path in current if path in baseline and current[path] > baseline[path])
-    shrunk = sorted(path for path in baseline if current.get(path, 0) < baseline[path])
+    shrunk = sorted(path for path in baseline if counts.get(path, 0) < baseline[path])
 
     for path in new_files:
         print(f"ERROR: {path} has {current[path]} lines (limit {MAX_LINES}). Split it by concern.")
     for path in grown:
         print(f"ERROR: {path} grew from {baseline[path]} to {current[path]} lines. It is already over {MAX_LINES}; split it instead of adding to it.")
     for path in shrunk:
-        print(f"NOTE: {path} is now {current.get(path, 0)} lines (baseline {baseline[path]}). Run with --update to lower the baseline.")
+        print(f"NOTE: {path} is now {counts.get(path, 0)} lines (baseline {baseline[path]}). Run with --update to lower the baseline.")
 
     print(f"{len(current)} files over {MAX_LINES} lines, {len(baseline)} in baseline.")
     return 1 if new_files or grown else 0

@@ -30,7 +30,7 @@ When you edit a file, fix every one of these in that file, not only the lines yo
 ## Typed exceptions
 
 - Each integration raises its own exception type rather than `Exception` or a bare `RuntimeError`: `ApolloError` in `app/integrations/apollo.py`, `GeocodingError` and its subclasses in `app/services/geocoding/exceptions.py`. Catch the narrowest type that the caller can actually handle.
-- Provider-specific types subclass `AppError` from `app/constants/error_ids.py` and pass an `ErrorId`, so the log line carries a stable `[E_<DOMAIN>_<NNN>]` prefix. Add a new `ErrorId` member when a failure cause has none. Never reuse or renumber an ID.
+- Provider-specific types subclass `AppError` from `app/constants/error_ids.py` and pass an `ErrorId`. A filter installed by `setup_logging` adds `error_id` to the JSON log record of any `logger.exception` or `exc_info=True` call made while handling one; pass `extra=exc.log_extra` to attach the rest of its context. `str(exc)` is the message alone. Add a new `ErrorId` member when a failure cause has none. Never reuse or renumber an ID.
 - Handlers that translate a typed exception into an HTTP response log it first, then raise `HTTPException(...) from exc`.
 
 ## Re-raise or sentinel

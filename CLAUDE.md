@@ -170,7 +170,7 @@ pingcrm/
 - All API responses use standard envelope: `{ data, error, meta }`
 - Database models use UUID primary keys
 - Environment variables in `.env` (never commit)
-- Source files stay under 300 lines. `.github/scripts/check-file-length.sh` fails CI when a new file goes over, or a file already over the limit grows. Split by concern.
+- Source files stay under 300 lines. `.github/scripts/check_file_length.py` fails CI when a new file goes over, or a file already over the limit grows. Split by concern.
 
 ### Development Rules
 - **Never skip pre-push tests**: always run tests before pushing, never use `--no-verify` unless the user explicitly asks
