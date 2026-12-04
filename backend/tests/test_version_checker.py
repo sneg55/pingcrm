@@ -191,7 +191,7 @@ async def test_get_cached_status_empty_cache(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_get_cached_status_disabled_env(monkeypatch):
-    monkeypatch.setenv("DISABLE_UPDATE_CHECK", "1")
+    monkeypatch.setattr("app.services.version_checker.settings.DISABLE_UPDATE_CHECK", "1")
     monkeypatch.setattr(
         "app.services.version_checker.APP_VERSION", "v1.6.0"
     )

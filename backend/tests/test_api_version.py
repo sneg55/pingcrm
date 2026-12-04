@@ -94,7 +94,7 @@ async def test_version_empty_cache_with_failure_marker_does_not_enqueue(
 async def test_version_disabled(
     client: AsyncClient, auth_headers: dict, monkeypatch
 ):
-    monkeypatch.setenv("DISABLE_UPDATE_CHECK", "1")
+    monkeypatch.setattr("app.services.version_checker.settings.DISABLE_UPDATE_CHECK", "1")
     monkeypatch.setattr(
         "app.services.version_checker.APP_VERSION", "v1.6.0"
     )

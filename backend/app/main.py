@@ -2,7 +2,6 @@ import logging
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
 from app.core.logging_config import setup_logging
+from app.core.static_paths import AVATARS_DIR, STATIC_DIR
 from app.core.middleware import NoStoreCacheMiddleware, RequestCorrelationMiddleware
 from app.core.version import APP_VERSION
 from app.api.auth import router as auth_router
@@ -163,11 +163,8 @@ async def _mcp_router(scope, receive, send):
 
 _mcp_asgi = MCPAuthMiddleware(_mcp_router)
 
-# Serve uploaded avatars (must be mounted on FastAPI before ASGI wrapping)
-_static_dir = Path(__file__).resolve().parent.parent / "static"
-_avatars_dir = _static_dir / "avatars"
-_avatars_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
+AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # Save FastAPI ref, then replace app with raw ASGI router
 @app.exception_handler(StarletteHTTPException)

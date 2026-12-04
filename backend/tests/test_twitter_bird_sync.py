@@ -154,12 +154,12 @@ async def test_mention_cursor_saved_after_sync(db: AsyncSession, test_user: User
             return_value=(mock_mentions, None),
         ),
         patch(
-            "app.integrations.twitter._build_twitter_id_to_contact_map",
+            "app.integrations.twitter_bird_sync._build_twitter_id_to_contact_map",
             new_callable=AsyncMock,
             return_value={},
         ),
         patch(
-            "app.integrations.twitter._user_bearer_headers",
+            "app.integrations.twitter_bird_sync._user_bearer_headers",
             new_callable=AsyncMock,
             return_value={},
         ),
@@ -196,12 +196,12 @@ async def test_reply_cursor_saved_after_sync(db: AsyncSession, test_user: User):
             return_value=(mock_replies, None),
         ),
         patch(
-            "app.integrations.twitter._build_twitter_id_to_contact_map",
+            "app.integrations.twitter_bird_sync._build_twitter_id_to_contact_map",
             new_callable=AsyncMock,
             return_value={},
         ),
         patch(
-            "app.integrations.twitter._user_bearer_headers",
+            "app.integrations.twitter_bird_sync._user_bearer_headers",
             new_callable=AsyncMock,
             return_value={},
         ),

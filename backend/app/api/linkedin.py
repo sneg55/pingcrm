@@ -37,9 +37,7 @@ async def _save_avatar(profile: "LinkedInProfilePush", contact_id: str) -> str |
     Returns the local path on success, None on failure.
     """
     import base64
-    from pathlib import Path
-
-    AVATARS_DIR = Path(__file__).resolve().parent.parent.parent / "static" / "avatars"
+    from app.core.static_paths import avatar_file, avatar_url
 
     # Prefer base64 data URI from browser (bypasses LinkedIn CDN 403)
     if profile.avatar_data and profile.avatar_data.startswith("data:image"):
@@ -49,11 +47,9 @@ async def _save_avatar(profile: "LinkedInProfilePush", contact_id: str) -> str |
             image_bytes = base64.b64decode(b64)
             if len(image_bytes) > 5_000_000:  # 5MB cap
                 return None
-            AVATARS_DIR.mkdir(parents=True, exist_ok=True)
             filename = f"{contact_id}.jpg"
-            filepath = AVATARS_DIR / filename
-            filepath.write_bytes(image_bytes)
-            return f"/static/avatars/{filename}"
+            avatar_file(filename).write_bytes(image_bytes)
+            return avatar_url(filename)
         except Exception:
             logger.exception("_save_avatar: base64 decode failed for contact %s", contact_id)
             # fall through to URL download

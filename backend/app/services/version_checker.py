@@ -1,7 +1,6 @@
 """Self-hoster version-check: poll GitHub releases, compare, cache."""
 import json
 import logging
-import os
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -9,6 +8,7 @@ from typing import Any
 import httpx
 from packaging.version import InvalidVersion, Version
 
+from app.core.config import settings
 from app.core.redis import get_redis
 from app.core.version import APP_VERSION
 from app.schemas.version import VersionData
@@ -95,11 +95,10 @@ CACHE_KEY = "pingcrm:version:latest"
 FAILURE_KEY = "pingcrm:version:failure"
 CACHE_TTL_S = 12 * 60 * 60       # 12 hours
 FAILURE_TTL_S = 5 * 60           # 5 minutes
-DISABLE_ENV = "DISABLE_UPDATE_CHECK"
 
 
 def is_disabled() -> bool:
-    return bool(os.getenv(DISABLE_ENV))
+    return bool(settings.DISABLE_UPDATE_CHECK)
 
 
 async def refresh_cache() -> None:

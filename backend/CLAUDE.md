@@ -69,7 +69,7 @@ Structured JSON with rotating files: `logs/pingcrm.log` locally (10MB, 5 backups
 
 ## Rules
 
-- **Settings come from `app.core.config.settings`.** Do not read `os.environ` in app modules; add a field to `Settings` instead.
+- **Settings come from `app.core.config.settings`.** Only `app/core/` reads `os.environ`; everywhere else, add a field to `Settings`. Static file locations come from `app/core/static_paths.py`.
 - **Use `Provider` and `ErrorId` from `app.constants`** instead of bare provider strings and ad hoc error messages.
 - **Register new Celery tasks in `app/services/tasks.py`.** Celery discovers tasks via `include=["app.services.tasks"]` in `app/core/celery_app.py`. Tasks defined in `app/services/task_jobs/<module>.py` only get registered when re-exported from `tasks.py` (both the import and the `__all__` list). Skipping this causes `.delay()` to silently enqueue to a task name no worker consumes.
 - **Update the route-inventory snapshot when adding contact routes.** `tests/test_route_inventory.py` keeps two lists (`expected` and `must_be_before_param`) that mirror `/api/v1/contacts/*` paths. Adding any sub-router under `contacts_routes/` requires appending to both.

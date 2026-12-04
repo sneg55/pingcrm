@@ -2,24 +2,18 @@
 from __future__ import annotations
 
 import logging
-import os
 import uuid
-from pathlib import Path
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.types import User as TelegramUser
 
 from app.core.config import settings
+from app.core.static_paths import avatar_file, avatar_url
 
 logger = logging.getLogger(__name__)
 
 RATE_GATE_KEY = "tg_flood:{user_id}"
-
-AVATARS_DIR = Path(os.environ.get(
-    "AVATARS_DIR",
-    str(Path(__file__).resolve().parent.parent.parent / "static" / "avatars"),
-))
 
 
 async def _check_rate_gate(user_id: str) -> int | None:
@@ -71,14 +65,13 @@ async def _download_avatar(
 ) -> str | None:
     """Download a Telegram user's profile photo and return the relative URL path."""
     try:
-        AVATARS_DIR.mkdir(parents=True, exist_ok=True)
         filename = f"{contact_id}.jpg"
-        filepath = AVATARS_DIR / filename
+        filepath = avatar_file(filename)
         result = await client.download_profile_photo(
             entity, file=str(filepath), download_big=False,
         )
         if result:
-            return f"/static/avatars/{filename}"
+            return avatar_url(filename)
     except Exception:
         logger.debug("Failed to download avatar for entity %s", entity.id)
     return None

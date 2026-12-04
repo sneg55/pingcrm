@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     WHATSAPP_SIDECAR_URL: str = "http://localhost:3001"
     WHATSAPP_WEBHOOK_SECRET: str = ""
 
+    DISABLE_UPDATE_CHECK: str = ""
+
     # env_ignore_empty: an empty environment variable means "not configured",
     # not "the empty value". Docker Compose writes every `VAR: ${VAR:-}` entry as
     # an empty string rather than omitting it, so any optional credential the
