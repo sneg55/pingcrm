@@ -79,7 +79,7 @@ async def handle_bird_failure(
     logger.error(
         "bird cookies expired for user %s (operation=%s, error=%s)",
         user.id, operation, error,
-        extra={"provider": "twitter", "operation": operation},
+        extra={"provider": Provider.TWITTER, "operation": operation},
     )
     db.add(Notification(
         user_id=user.id,

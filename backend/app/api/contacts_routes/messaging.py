@@ -6,7 +6,9 @@ import uuid
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.constants import Provider
 from app.core.rate_limit import enforce_llm_rate_limit
+from app.integrations.telegram_errors import TelegramRateLimitError
 
 from app.api.contacts_routes.shared import (
     Contact,
@@ -65,7 +67,7 @@ async def send_message(
     if not body.message.strip():
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message cannot be empty")
 
-    if body.channel == "telegram":
+    if body.channel == Provider.TELEGRAM:
         username = contact.telegram_username
         if not username:
             raise HTTPException(
@@ -84,26 +86,28 @@ async def send_message(
             resolved_id = send_result.get("resolved_user_id")
             if resolved_id and not contact.telegram_user_id:
                 contact.telegram_user_id = str(resolved_id)
+        except TelegramRateLimitError as exc:
+            logger.warning(
+                "send_message: Telegram rate limit for user %s, contact %s",
+                current_user.id, contact_id, extra=exc.log_extra,
+            )
+            from app.models.notification import Notification
+            db.add(Notification(
+                user_id=current_user.id,
+                notification_type="system",
+                title="Telegram rate limit",
+                body=exc.message,
+                link="/settings",
+            ))
+            await db.flush()
+            from starlette.responses import JSONResponse
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": str(exc.retry_after_seconds)},
+                content={"data": None, "error": exc.message, "meta": {"retry_after": exc.retry_after_seconds}},
+            )
         except RuntimeError as exc:
-            # Create a system notification so the rate limit is visible in /notifications
-            if "rate limit" in str(exc).lower():
-                from app.models.notification import Notification
-                db.add(Notification(
-                    user_id=current_user.id,
-                    notification_type="system",
-                    title="Telegram rate limit",
-                    body=str(exc),
-                    link="/settings",
-                ))
-                await db.flush()
-                # Return 429 with Retry-After header
-                retry_after = exc.args[1] if len(exc.args) > 1 else 3600
-                from starlette.responses import JSONResponse
-                return JSONResponse(
-                    status_code=429,
-                    headers={"Retry-After": str(retry_after)},
-                    content={"data": None, "error": str(exc), "meta": {"retry_after": retry_after}},
-                )
+            logger.warning("send_message: Telegram send rejected for contact %s: %s", contact_id, exc)
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
         except Exception as exc:
             logger.exception("Failed to send Telegram message to %s", username)

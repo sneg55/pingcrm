@@ -61,12 +61,12 @@ async def enrich_contact(
             "enrich_contact: Apollo failed for contact %s: %s",
             contact_id,
             exc,
-            extra={"provider": "apollo", "contact_id": str(contact_id)},
+            extra={**exc.log_extra, "contact_id": str(contact_id)},
         )
         raise HTTPException(
             status_code=exc.status_code or status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        )
+            detail=exc.message,
+        ) from exc
     if not enriched:
         return envelope({"fields_updated": [], "source": "apollo"})
 

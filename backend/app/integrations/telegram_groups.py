@@ -20,6 +20,7 @@ from app.integrations.telegram_helpers import (
     _find_contact_by_username,
 )
 from app.integrations.telegram_transport import (
+    _ensure_authorized,
     _check_rate_gate,
     _download_avatar,
     _ensure_connected,
@@ -62,9 +63,7 @@ async def sync_telegram_group_members(user: User, db: AsyncSession) -> dict[str,
     client = _make_client(user.telegram_session)
     await _ensure_connected(client)
 
-    if not await client.is_user_authorized():
-        await client.disconnect()
-        raise RuntimeError("Telegram session expired. Please reconnect your account.")
+    await _ensure_authorized(client)
 
     me = await client.get_me()
     my_id: int = me.id

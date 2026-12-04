@@ -20,6 +20,7 @@ from app.integrations.telegram_helpers import (
     _find_contact_by_username,
     _upsert_interaction,
 )
+from app.integrations.telegram_errors import TelegramNotConnectedError, TelegramRateLimitError
 from app.integrations.telegram_transport import (
     _check_rate_gate,
     _download_avatar,
@@ -59,12 +60,12 @@ async def send_telegram_message(
     and ``resolved_user_id`` (for caller to cache).
     """
     if not user.telegram_session:
-        raise RuntimeError("No Telegram session. Please connect your account first.")
+        raise TelegramNotConnectedError(user_id=str(user.id))
 
     # Check rate gate before connecting
     gate_ttl = await _check_rate_gate(str(user.id))
     if gate_ttl:
-        raise RuntimeError(
+        raise TelegramRateLimitError(
             f"Telegram rate limit: please wait {gate_ttl // 60}m before sending messages.",
             gate_ttl,
         )
@@ -104,7 +105,7 @@ async def send_telegram_message(
             wait_str = f"{wait_hours}h {wait_minutes}m"
         else:
             wait_str = f"{wait_minutes}m"
-        raise RuntimeError(
+        raise TelegramRateLimitError(
             f"Telegram rate limit: please wait {wait_str} before sending messages.",
             e.seconds,
         ) from e
