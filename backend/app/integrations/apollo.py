@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from app.constants import AppError, ErrorId
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -14,11 +15,16 @@ logger = logging.getLogger(__name__)
 NO_MATCH: dict[str, Any] = {}
 
 
-class ApolloError(Exception):
-    """Raised when the Apollo API call fails (not when no match is found)."""
+APOLLO_ERROR_IDS_BY_STATUS: dict[int, ErrorId] = {
+    401: ErrorId.SYNC_PROVIDER_AUTH,
+    429: ErrorId.SYNC_RATE_LIMITED,
+}
 
+
+class ApolloError(AppError):
     def __init__(self, message: str, status_code: int | None = None):
-        super().__init__(message)
+        error_id = APOLLO_ERROR_IDS_BY_STATUS.get(status_code, ErrorId.SYNC_BAD_RESPONSE)
+        super().__init__(error_id, message, provider="apollo", status_code=status_code)
         self.status_code = status_code
 
 

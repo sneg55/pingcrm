@@ -163,3 +163,39 @@ async def test_send_message_telegram_runtime_error(
 
     assert resp.status_code == 400
     assert "No Telegram session" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_send_message_telegram_rate_limit_returns_429_and_notifies(
+    client: AsyncClient, db: AsyncSession, test_user: User, test_contact: Contact
+):
+    from app.integrations.telegram_errors import TelegramRateLimitError
+    from app.models.notification import Notification
+
+    test_contact.telegram_username = "johndoe"
+    test_user.telegram_session = "session_data"
+    db.add(test_contact)
+    db.add(test_user)
+    await db.commit()
+
+    token = create_access_token(data={"sub": str(test_user.id)})
+    headers = {"Authorization": f"Bearer {token}"}
+    message = "Telegram rate limit: please wait 2m before sending messages."
+
+    with patch(
+        "app.integrations.telegram.send_telegram_message",
+        new=AsyncMock(side_effect=TelegramRateLimitError(message, 120)),
+    ):
+        resp = await client.post(
+            f"/api/v1/contacts/{test_contact.id}/send-message",
+            json={"message": "Hello!", "channel": "telegram"},
+            headers=headers,
+        )
+
+    assert resp.status_code == 429
+    assert resp.headers["Retry-After"] == "120"
+    assert resp.json() == {"data": None, "error": message, "meta": {"retry_after": 120}}
+    notifications = (
+        await db.execute(select(Notification).where(Notification.user_id == test_user.id))
+    ).scalars().all()
+    assert [n.body for n in notifications] == [message]

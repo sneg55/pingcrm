@@ -2,18 +2,13 @@
 from __future__ import annotations
 
 import logging
-import os
 import urllib.parse
-from pathlib import Path
 
 import httpx
 
-logger = logging.getLogger(__name__)
+from app.core.static_paths import avatar_file, avatar_url
 
-AVATARS_DIR = Path(os.environ.get(
-    "AVATARS_DIR",
-    str(Path(__file__).resolve().parent.parent.parent / "static" / "avatars"),
-))
+logger = logging.getLogger(__name__)
 
 ALLOWED_AVATAR_DOMAINS = {
     "media.licdn.com",
@@ -46,9 +41,8 @@ async def download_linkedin_avatar(
         )
         return None
     try:
-        AVATARS_DIR.mkdir(parents=True, exist_ok=True)
         filename = f"{contact_id}.jpg"
-        filepath = AVATARS_DIR / filename
+        filepath = avatar_file(filename)
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(profile_image_url)
             resp.raise_for_status()
@@ -58,7 +52,7 @@ async def download_linkedin_avatar(
             contact_id,
             filepath,
         )
-        return f"/static/avatars/{filename}"
+        return avatar_url(filename)
     except Exception:
         logger.debug(
             "download_linkedin_avatar: failed to download LinkedIn avatar for contact %s",

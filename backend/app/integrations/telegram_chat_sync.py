@@ -24,6 +24,7 @@ from app.integrations.telegram_helpers import (
     _find_contact_by_username,
     _upsert_interaction,
 )
+from app.integrations.telegram_errors import TelegramSessionExpiredError
 from app.integrations.telegram_transport import (
     _check_rate_gate,
     _download_avatar,
@@ -60,7 +61,6 @@ async def sync_telegram_chats(user: User, db: AsyncSession, *, max_dialogs: int 
         logger.warning("User %s has no telegram_session; skipping Telegram sync.", user.id)
         return {"new_interactions": 0, "new_contacts": 0, "affected_contact_ids": []}
 
-    # Bail early if rate-gated
     gate_ttl = await _check_rate_gate(str(user.id))
     if gate_ttl:
         logger.info("sync_telegram_chats: user %s is rate-gated (%ds remaining), skipping.", user.id, gate_ttl)
@@ -75,7 +75,7 @@ async def sync_telegram_chats(user: User, db: AsyncSession, *, max_dialogs: int 
         user.telegram_username = None
         await db.flush()
         await client.disconnect()
-        raise RuntimeError("Telegram session expired. Please reconnect your account.")
+        raise TelegramSessionExpiredError(user_id=str(user.id))
 
     me = await client.get_me()
     my_id: int = me.id

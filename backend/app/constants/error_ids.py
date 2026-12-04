@@ -22,9 +22,8 @@ Usage:
         user_id=str(user.id),
     )
 
-`AppError.__str__` and `AppError.log_extra` both surface the ID, so a log line
-reads `[E_SYNC_002] Telegram session expired provider=telegram ...` and stays
-greppable by ID regardless of how the message is later worded.
+`str(err)` is the message alone, so it is safe to show a user. Pass
+`extra=err.log_extra` when logging to attach the ID and context.
 """
 
 from enum import StrEnum
@@ -90,7 +89,3 @@ class AppError(Exception):
     def log_extra(self) -> dict[str, Any]:
         """Context dict for `logger.exception("...", extra=err.log_extra)`."""
         return {"error_id": str(self.error_id), **self.context}
-
-    def __str__(self) -> str:
-        ctx = " ".join(f"{k}={v!r}" for k, v in self.context.items())
-        return f"[{self.error_id}] {self.message}" + (f" {ctx}" if ctx else "")

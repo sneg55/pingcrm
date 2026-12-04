@@ -106,8 +106,10 @@ def setup_logging() -> None:
 
     logging.config.dictConfig(config)
 
-    # Add correlation filter to all handlers so request_id/task_id appear in logs
+    from app.core.error_logging import ErrorIdFilter
     from app.core.request_context import CorrelationFilter
     correlation_filter = CorrelationFilter()
+    error_id_filter = ErrorIdFilter()
     for handler in logging.root.handlers:
         handler.addFilter(correlation_filter)
+        handler.addFilter(error_id_filter)

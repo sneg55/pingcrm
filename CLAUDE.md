@@ -139,97 +139,28 @@ Periodically review and consolidate memories:
 ## Project-Specific Instructions
 
 ### Overview
-PingCRM — Personal networking CRM that helps maintain professional relationships.
+PingCRM: personal networking CRM that helps maintain professional relationships.
 Users import contacts, connect email/messaging accounts, and get AI-powered follow-up suggestions.
 
 ### Tech Stack
-- **Backend:** Python + FastAPI
-- **Database:** PostgreSQL (relational)
-- **Queue:** Redis + Celery
+- **Backend:** Python + FastAPI, PostgreSQL, Redis + Celery
 - **AI:** LLM API (Claude) for message generation and classification
 - **Frontend:** Next.js (React)
 - **Auth:** OAuth 2.0 (Google, Twitter, Telegram)
 
-### Project Structure
+### Codebase Map
+Each area has its own `CLAUDE.md` with its commands and rules. It loads when you first touch a file there, so start a session in the directory you are working on.
+
 ```
 pingcrm/
-├── mvp.md              # Product spec (source of truth for requirements)
-├── CLAUDE.md           # This file
-├── backend/            # FastAPI application
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── models/     # SQLAlchemy models
-│   │   ├── schemas/    # Pydantic schemas
-│   │   ├── api/        # Route handlers
-│   │   ├── services/   # Business logic
-│   │   ├── integrations/  # Gmail, Telegram, Twitter
-│   │   └── core/       # Config, auth, deps
-│   ├── alembic/        # DB migrations
-│   ├── tests/
-│   └── requirements.txt
-├── frontend/           # Next.js application
-│   ├── src/
-│   │   ├── app/        # App router pages
-│   │   ├── components/ # React components
-│   │   ├── lib/        # Utilities, API client
-│   │   └── hooks/      # Custom React hooks
-│   ├── package.json
-│   └── tsconfig.json
+├── backend/            # FastAPI app, Celery worker, MCP server, Alembic   (backend/CLAUDE.md)
+├── frontend/           # Next.js app                                       (frontend/CLAUDE.md)
+├── chrome-extension/   # LinkedIn sync extension (MV3)                     (chrome-extension/CLAUDE.md)
+├── whatsapp-sidecar/   # Node service bridging WhatsApp Web to the backend
 ├── landing/            # Marketing landing page (Next.js)
-└── docs/               # Docusaurus documentation site
-```
-
-### Development Commands
-```bash
-# Backend
-cd backend && pip install -r requirements.txt
-uvicorn app.main:app --reload
-
-# Frontend
-cd frontend && npm install
-npm run dev
-
-# Database
-alembic upgrade head
-alembic revision --autogenerate -m "description"
-
-# API type generation (run after adding/changing API endpoints)
-cd backend && PYTHONPATH=. python3 -c "
-import json; from app.main import fastapi_app as app; from fastapi.openapi.utils import get_openapi
-schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
-with open('openapi.json', 'w') as f: json.dump(schema, f, indent=2)
-"
-cd frontend && npm run generate:api  # regenerates src/lib/api-types.d.ts
-
-# CI guards
-cd backend && PYTHONPATH=. python3 scripts/check_response_models.py  # all endpoints need response_model
-cd frontend && bash scripts/check-as-any.sh  # as-any count must not increase
-
-# Tests (fresh env setup)
-cd backend && pip install -r requirements-test.txt  # includes pytest + pytest-asyncio
-createdb pingcrm_test  # PostgreSQL test database (or set TEST_DATABASE_URL)
-cd backend && pytest
-cd frontend && npm install && npm test
-
-# Pre-push hook (.githooks/pre-push) uses backend/.venv's pytest, not system Python.
-# Any new test dependency added to requirements-test.txt must also be installed in
-# the venv or the hook will fail at push time:
-cd backend && source .venv/bin/activate && pip install -r requirements-test.txt
-
-# Celery worker + beat (combined, for development)
-cd backend && celery -A worker.celery_app worker --beat --loglevel=info
-
-# Celery worker and beat as separate processes (recommended for production)
-cd backend && celery -A worker.celery_app beat --loglevel=info
-cd backend && celery -A worker.celery_app worker --loglevel=info
-
-# Production logs (structured JSON, rotating files)
-# Local: logs/pingcrm.log (10MB, 5 backups)
-# Docker: docker compose logs backend --tail=200
-# Docker: docker compose logs worker --tail=200
-# Env vars: LOG_LEVEL=DEBUG, LOG_LEVEL_SQL=WARNING, LOG_LEVEL_CELERY=INFO
-
-# Production server access: see .claude/ memory for SSH details
+├── docs/               # Docusaurus documentation site
+├── .claude/rules/      # Path-scoped rules, loaded when matching files are touched
+└── .github/            # Build-and-deploy workflow and its lint scripts
 ```
 
 ### Key Conventions
@@ -239,26 +170,20 @@ cd backend && celery -A worker.celery_app worker --loglevel=info
 - All API responses use standard envelope: `{ data, error, meta }`
 - Database models use UUID primary keys
 - Environment variables in `.env` (never commit)
-
-### Exception Handling Policy
-
-See @.claude/rules/exception-handling.md for the full policy (logging requirements, typed exceptions per provider, re-raise vs sentinel rules).
+- Source files stay under 300 lines. `.github/scripts/check_file_length.py` fails CI when a new file goes over, or a file already over the limit grows. Split by concern.
 
 ### Development Rules
-- **Never skip pre-push tests** — always run tests before pushing, never use `--no-verify` unless the user explicitly asks
-- **No debug endpoints in prod** — never add debug/temporary endpoints unless the user explicitly asks
-- **Twitter polling strategy** — cron only polls bios via bird CLI; tweet fetching + LLM classification is on-demand for suggestion generation (not daily)
-- **No silent errors** — when editing any file, also fix existing silent error patterns in that file (bare `except:`, `except: pass`, empty `catch {}`, catch-with-only-console.log). Every exception handler must log with context and either re-raise or return a sentinel. See `.claude/rules/exception-handling.md`. Add `# silent-ok` or `// silent-ok` only for genuinely intentional cases.
-- **Register new Celery tasks in `app/services/tasks.py`** — Celery discovers tasks via `include=["app.services.tasks"]` in `app/core/celery_app.py`. Tasks defined in `app/services/task_jobs/<module>.py` only get registered when re-exported from `tasks.py` (both the import and the `__all__` list). Skipping this causes `.delay()` to silently enqueue to a task name no worker consumes.
-- **Update the route-inventory snapshot when adding contact routes** — `backend/tests/test_route_inventory.py` keeps two lists (`expected` and `must_be_before_param`) that mirror `/api/v1/contacts/*` paths. Adding any sub-router under `contacts_routes/` requires appending to both. The pre-push hook catches this.
-- **Avoid circular imports via `app/models/__init__.py`** — that file eagerly imports every model. A listener in `app/models/` (e.g., `listeners.py`) that imports from `app/services/` risks a partial-init cycle whenever the service transitively imports a model. Lazy-import the service inside the handler body, not at module top level.
+- **Never skip pre-push tests**: always run tests before pushing, never use `--no-verify` unless the user explicitly asks
+- **No debug endpoints in prod**: never add debug/temporary endpoints unless the user explicitly asks
+- **No silent errors**: when editing any file, also fix existing silent error patterns in that file. The policy is in `.claude/rules/exception-handling.md`, which loads automatically for backend, frontend, extension and sidecar source.
 
 ### Platform Integrations
 1. **Gmail** - OAuth + Gmail API for per-message email sync + BCC logging
 2. **Telegram** - MTProto client (Telethon) for chat history, group members, bios
 3. **Twitter/X** - OAuth 2.0 PKCE for DMs; bird CLI (cookies) for mentions, replies, bios
 4. **LinkedIn** - Chrome extension with client-side Voyager API (cookies stay in browser). Pairing code auth, GraphQL messaging sync, DOM profile scraping.
-5. **MCP Server** - Model Context Protocol server for AI clients (Claude Desktop, Cursor). 6 read-only tools. Lives at `backend/mcp_server/`.
+5. **WhatsApp** - `whatsapp-sidecar/` holds the WhatsApp Web session; the backend talks to it over HTTP
+6. **MCP Server** - Model Context Protocol server for AI clients (Claude Desktop, Cursor). 6 read-only tools. Lives at `backend/mcp_server/`.
 
 ### Production Access
 

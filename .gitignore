@@ -68,8 +68,9 @@ docs/specs/
 docs/screenshots/
 
 # Claude Code
-.claude/
-**/.claude/
+**/.claude/*
+!/.claude/settings.json
+!/.claude/rules/
 CLAUDE.local.md
 .superpowers/
 
@@ -83,3 +84,5 @@ docs/static/img/screenshots/gmail/pri-fresh.png
 docs/static/img/screenshots/gmail/pri-timeline-raw.png
 docs/static/img/screenshots/gmail/settings-section-raw.png
 docs/static/img/screenshots/gmail/timeline-check.png
+
+.harness/

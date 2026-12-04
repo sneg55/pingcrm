@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Check file length limits
-        run: bash .github/scripts/check-file-length.sh
+        run: python3 .github/scripts/check_file_length.py
 
   lint-exception-handling:
     runs-on: ubuntu-latest
