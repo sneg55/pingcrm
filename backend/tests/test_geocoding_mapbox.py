@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from app.services.geocoding import (
+from app.geocoding import (
     GeocodingNotFoundError,
     GeocodingRateLimitError,
     GeocodingError,

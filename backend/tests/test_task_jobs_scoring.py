@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.scoring.
+"""Unit tests for app.scoring.tasks.
 
 These tests exercise the lifted ``_update_all_relationship_scores`` coroutine
 against a real Postgres test database (via the conftest ``db`` fixture). The
@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
-from app.services.task_jobs.scoring import (
+from app.scoring.tasks import (
     _update_all_relationship_scores,
     update_relationship_scores,
 )
@@ -37,7 +37,7 @@ async def test_returns_zero_counts_when_no_users(db: AsyncSession):
     pre-seed users. test_user only exists when injected explicitly.
     """
     with patch(
-        "app.services.task_jobs.scoring.batch_update_scores",
+        "app.scoring.tasks.batch_update_scores",
         new=AsyncMock(return_value=0),
     ) as mock_batch:
         result = await _update_all_relationship_scores(db)
@@ -60,7 +60,7 @@ async def test_invokes_batch_update_for_every_user_and_sums(
         return 5 if user_id == test_user.id else 3
 
     with patch(
-        "app.services.task_jobs.scoring.batch_update_scores",
+        "app.scoring.tasks.batch_update_scores",
         new=AsyncMock(side_effect=fake_batch),
     ) as mock_batch:
         result = await _update_all_relationship_scores(db)
@@ -84,7 +84,7 @@ async def test_per_user_exception_is_counted_and_loop_continues(
         return 7
 
     with patch(
-        "app.services.task_jobs.scoring.batch_update_scores",
+        "app.scoring.tasks.batch_update_scores",
         new=AsyncMock(side_effect=fake_batch),
     ):
         result = await _update_all_relationship_scores(db)
@@ -101,7 +101,7 @@ async def test_all_users_failing_returns_all_errors_no_updates(
     await user_factory()
 
     with patch(
-        "app.services.task_jobs.scoring.batch_update_scores",
+        "app.scoring.tasks.batch_update_scores",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         result = await _update_all_relationship_scores(db)
@@ -114,7 +114,7 @@ async def test_single_user_zero_count_returns_zero_updates(
     db: AsyncSession, test_user: User
 ):
     with patch(
-        "app.services.task_jobs.scoring.batch_update_scores",
+        "app.scoring.tasks.batch_update_scores",
         new=AsyncMock(return_value=0),
     ) as mock_batch:
         result = await _update_all_relationship_scores(db)
@@ -139,10 +139,10 @@ def test_celery_wrapper_runs_runner_and_returns_impl_result():
     fake_result = {"updated": 42, "errors": 1}
     with (
         patch(
-            "app.services.task_jobs.scoring._update_all_relationship_scores",
+            "app.scoring.tasks._update_all_relationship_scores",
             new=AsyncMock(return_value=fake_result),
         ) as mock_impl,
-        patch("app.services.task_jobs.scoring.task_session") as mock_session,
+        patch("app.scoring.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()
@@ -160,10 +160,10 @@ def test_celery_wrapper_propagates_zero_counts():
     survives the round-trip without crashing the logger format string."""
     with (
         patch(
-            "app.services.task_jobs.scoring._update_all_relationship_scores",
+            "app.scoring.tasks._update_all_relationship_scores",
             new=AsyncMock(return_value={"updated": 0, "errors": 0}),
         ),
-        patch("app.services.task_jobs.scoring.task_session") as mock_session,
+        patch("app.scoring.tasks.task_session") as mock_session,
     ):
         cm = AsyncMock()
         cm.__aenter__.return_value = object()

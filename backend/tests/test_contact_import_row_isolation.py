@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact
 from app.models.user import User
-from app.services import organization_service
-from app.services.contact_import import import_csv, import_linkedin_connections
+from app.organizations import service as organization_service
+from app.contacts.importer import import_csv, import_linkedin_connections
 
 POISON_NAME = "Poison Row"
 

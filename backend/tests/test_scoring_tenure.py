@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.interaction import Interaction
 from app.models.user import User
-from app.services.scoring import calculate_score_breakdown
+from app.scoring.service import calculate_score_breakdown
 
 
 # ---------------------------------------------------------------------------

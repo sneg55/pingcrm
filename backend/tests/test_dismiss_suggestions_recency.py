@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.follow_up import FollowUpSuggestion
 from app.models.user import User
-from app.services.task_jobs.common import dismiss_suggestions_for_contacts
+from app.tasks.common import dismiss_suggestions_for_contacts
 
 
 def _contact(user_id: uuid.UUID, name: str = "Bob") -> Contact:

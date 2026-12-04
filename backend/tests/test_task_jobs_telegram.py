@@ -1,7 +1,7 @@
-"""Unit tests for app.services.task_jobs.telegram — Celery task orchestration.
+"""Unit tests for app.telegram.tasks — Celery task orchestration.
 
 These tests cover the orchestration layer of the Telegram sync tasks: the
-``app.integrations.telegram`` layer is mocked at the function boundary
+``app.telegram.client`` layer is mocked at the function boundary
 (those flow-level tests live elsewhere).
 
 Each test exercises a specific behavior — branching on credential presence,
@@ -103,7 +103,7 @@ def _patch_common_task_session(session: _FakeAsyncSession):
     cm = AsyncMock()
     cm.__aenter__.return_value = session
     cm.__aexit__.return_value = None
-    return patch("app.services.task_jobs.common.task_session", return_value=cm)
+    return patch("app.tasks.common.task_session", return_value=cm)
 
 
 def _make_user(**overrides):
@@ -125,7 +125,7 @@ def fake_redis():
 def fake_async_redis():
     """Patch every cached ``get_redis`` reference so each test gets its own fake.
 
-    NOTE: ``app.services.sync_progress`` does ``from app.core.redis import get_redis``
+    NOTE: ``app.sync.progress`` does ``from app.core.redis import get_redis``
     at module load. Once sync_progress is imported by any test, its local
     ``get_redis`` binding is fixed — patching ``app.core.redis.get_redis`` no
     longer reaches sync_progress on subsequent tests. We patch every consumer
@@ -134,7 +134,7 @@ def fake_async_redis():
     fr = fakeredis.FakeAsyncRedis()
     with (
         patch("app.core.redis.get_redis", return_value=fr),
-        patch("app.services.sync_progress.get_redis", return_value=fr),
+        patch("app.sync.progress.get_redis", return_value=fr),
     ):
         yield fr
 
@@ -145,21 +145,21 @@ def fake_async_redis():
 
 
 def test_sync_telegram_chats_invalid_user_id():
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     result = sync_telegram_chats_for_user.apply(args=["not-a-uuid"]).get()
     assert result == {"status": "invalid_user_id"}
 
 
 def test_sync_telegram_chats_user_not_found(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     session = _FakeAsyncSession(scalar_results=[None])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats", new=AsyncMock(return_value={})),
-        patch("app.services.sync_history.record_sync_start",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats", new=AsyncMock(return_value={})),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(uuid.uuid4())]).get()
@@ -171,7 +171,7 @@ def test_sync_telegram_chats_user_not_found(fake_async_redis):
 def test_sync_telegram_chats_happy_path_marks_synced_and_increments_progress(fake_async_redis):
     """End-to-end happy path: integration returns counts, sync event completes,
     user's telegram_last_synced_at is bumped, progress fields are incremented."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -185,14 +185,14 @@ def test_sync_telegram_chats_happy_path_marks_synced_and_increments_progress(fak
 
     record_complete_mock = AsyncMock(return_value=None)
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=record_complete_mock),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=record_complete_mock),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -223,7 +223,7 @@ def await_get_progress(fr, user_id: str) -> dict:
 def test_sync_telegram_chats_score_recalc_failures_are_logged_but_dont_block(fake_async_redis, caplog):
     """A calculate_score exception per contact does not abort the sync."""
     import logging
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -237,16 +237,16 @@ def test_sync_telegram_chats_score_recalc_failures_are_logged_but_dont_block(fak
     }
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score",
+        patch("app.scoring.service.calculate_score",
               new=AsyncMock(side_effect=RuntimeError("score boom"))),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
-        caplog.at_level(logging.WARNING, logger="app.services.task_jobs.common"),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
+        caplog.at_level(logging.WARNING, logger="app.tasks.common"),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -258,7 +258,7 @@ def test_sync_telegram_chats_score_recalc_failures_are_logged_but_dont_block(fak
 
 def test_sync_telegram_chats_sync_integration_failure_records_failure_and_retries(fake_async_redis):
     """When sync_telegram_chats raises, record_sync_failure is called and the task retries."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     n_attempts = sync_telegram_chats_for_user.max_retries + 1
@@ -268,13 +268,13 @@ def test_sync_telegram_chats_sync_integration_failure_records_failure_and_retrie
     chat_mock = AsyncMock(side_effect=RuntimeError("telethon blew up"))
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats", new=chat_mock),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats", new=chat_mock),
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=record_failure_mock),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=record_failure_mock),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)])
 
@@ -287,7 +287,7 @@ def test_sync_telegram_chats_sync_integration_failure_records_failure_and_retrie
 def test_sync_telegram_chats_flood_wait_releases_lock_and_returns_partial(fake_redis, fake_async_redis):
     """FloodWaitError releases the lock (if token matches) and returns partial_flood_wait
     instead of retrying — preserves the downstream chain."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     user_id = str(user.id)
@@ -300,14 +300,14 @@ def test_sync_telegram_chats_flood_wait_releases_lock_and_returns_partial(fake_r
     session = _FakeAsyncSession(scalar_results=[user] * (n_attempts + 1))
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(side_effect=FloodWaitError(request=None, capture=45))),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         result = sync_telegram_chats_for_user.apply(args=[user_id, 100, lock_token]).get()
 
@@ -318,7 +318,7 @@ def test_sync_telegram_chats_flood_wait_releases_lock_and_returns_partial(fake_r
 
 def test_sync_telegram_chats_flood_wait_with_stale_token_doesnt_release_other_lock(fake_redis, fake_async_redis):
     """If a stale task hits FloodWait but holds the wrong token, it must not delete a newer task's lock."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     user_id = str(user.id)
@@ -330,14 +330,14 @@ def test_sync_telegram_chats_flood_wait_with_stale_token_doesnt_release_other_lo
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(side_effect=FloodWaitError(request=None, capture=10))),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         result = sync_telegram_chats_for_user.apply(args=[user_id, 100, stale_token]).get()
 
@@ -348,7 +348,7 @@ def test_sync_telegram_chats_flood_wait_with_stale_token_doesnt_release_other_lo
 
 def test_sync_telegram_chats_auto_merge_runs_when_new_contacts(fake_async_redis):
     """find_deterministic_matches is called when new contacts were created."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -363,16 +363,16 @@ def test_sync_telegram_chats_auto_merge_runs_when_new_contacts(fake_async_redis)
     find_matches_mock = AsyncMock(return_value=[MagicMock(), MagicMock()])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.identity_resolution.find_deterministic_matches",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.identity.resolution.find_deterministic_matches",
               new=find_matches_mock),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -382,7 +382,7 @@ def test_sync_telegram_chats_auto_merge_runs_when_new_contacts(fake_async_redis)
 def test_sync_telegram_chats_auto_merge_failure_doesnt_block_sync(fake_async_redis, caplog):
     """If find_deterministic_matches raises, the sync still completes successfully."""
     import logging
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -395,17 +395,17 @@ def test_sync_telegram_chats_auto_merge_failure_doesnt_block_sync(fake_async_red
     }
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.identity_resolution.find_deterministic_matches",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.identity.resolution.find_deterministic_matches",
               new=AsyncMock(side_effect=RuntimeError("merge boom"))),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
-        caplog.at_level(logging.WARNING, logger="app.services.task_jobs.common"),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
+        caplog.at_level(logging.WARNING, logger="app.tasks.common"),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -415,7 +415,7 @@ def test_sync_telegram_chats_auto_merge_failure_doesnt_block_sync(fake_async_red
 
 def test_sync_telegram_chats_auto_merge_skipped_when_no_new_contacts(fake_async_redis):
     """find_deterministic_matches is NOT called when no new contacts were created."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -430,16 +430,16 @@ def test_sync_telegram_chats_auto_merge_skipped_when_no_new_contacts(fake_async_
     find_matches_mock = AsyncMock(return_value=[])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.identity_resolution.find_deterministic_matches",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.identity.resolution.find_deterministic_matches",
               new=find_matches_mock),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -448,20 +448,20 @@ def test_sync_telegram_chats_auto_merge_skipped_when_no_new_contacts(fake_async_
 
 def test_sync_telegram_chats_non_dict_result_falls_back_to_scalar_count(fake_async_redis):
     """If the integration returns a bare int (legacy shape), it's treated as new_interactions."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=42)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -475,7 +475,7 @@ def test_sync_telegram_chats_non_dict_result_falls_back_to_scalar_count(fake_asy
 def test_sync_telegram_chats_dismisses_suggestions_for_affected_contacts(fake_async_redis):
     """When the integration reports affected_contact_max_occurred_at, suggestions
     for those contacts should be dismissed up to that timestamp."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     contact_id = str(uuid.uuid4())
@@ -490,16 +490,16 @@ def test_sync_telegram_chats_dismisses_suggestions_for_affected_contacts(fake_as
 
     dismiss_mock = AsyncMock(return_value=1)
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value=chat_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.task_jobs.telegram.dismiss_suggestions_for_contacts",
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.telegram.tasks.dismiss_suggestions_for_contacts",
               new=dismiss_mock),
-        patch("app.services.sync_history.record_sync_start",
+        patch("app.sync.history.record_sync_start",
               new=AsyncMock(return_value=MagicMock())),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         result = sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -510,22 +510,22 @@ def test_sync_telegram_chats_dismisses_suggestions_for_affected_contacts(fake_as
 
 def test_sync_telegram_chats_uses_scheduled_type_when_no_lock_token(fake_async_redis):
     """When invoked without a lock_token, the sync_event sync_type is 'scheduled' (cron)."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     record_start_mock = AsyncMock(return_value=MagicMock())
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value={"new_interactions": 0, "new_contacts": 0,
                                           "affected_contact_ids": [],
                                           "affected_contact_max_occurred_at": {}})),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start", new=record_start_mock),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start", new=record_start_mock),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         sync_telegram_chats_for_user.apply(args=[str(user.id)]).get()
 
@@ -536,22 +536,22 @@ def test_sync_telegram_chats_uses_scheduled_type_when_no_lock_token(fake_async_r
 
 def test_sync_telegram_chats_uses_manual_type_when_lock_token_present(fake_async_redis):
     """When invoked with a lock_token (user-initiated sync), the sync_event sync_type is 'manual'."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_for_user
+    from app.telegram.tasks import sync_telegram_chats_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     record_start_mock = AsyncMock(return_value=MagicMock())
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats",
               new=AsyncMock(return_value={"new_interactions": 0, "new_contacts": 0,
                                           "affected_contact_ids": [],
                                           "affected_contact_max_occurred_at": {}})),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.sync_history.record_sync_start", new=record_start_mock),
-        patch("app.services.sync_history.record_sync_complete", new=AsyncMock()),
-        patch("app.services.sync_history.record_sync_failure", new=AsyncMock()),
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.sync.history.record_sync_start", new=record_start_mock),
+        patch("app.sync.history.record_sync_complete", new=AsyncMock()),
+        patch("app.sync.history.record_sync_failure", new=AsyncMock()),
     ):
         sync_telegram_chats_for_user.apply(args=[str(user.id), 100, "some-token"]).get()
 
@@ -564,20 +564,20 @@ def test_sync_telegram_chats_uses_manual_type_when_lock_token_present(fake_async
 
 
 def test_sync_telegram_chats_batch_invalid_user_id():
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     result = sync_telegram_chats_batch_task.apply(args=["nope", [1, 2]]).get()
     assert result == {"status": "invalid_user_id"}
 
 
 def test_sync_telegram_chats_batch_user_not_found(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     session = _FakeAsyncSession(scalar_results=[None])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats_batch",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats_batch",
               new=AsyncMock(return_value={})),
     ):
         result = sync_telegram_chats_batch_task.apply(
@@ -588,7 +588,7 @@ def test_sync_telegram_chats_batch_user_not_found(fake_async_redis):
 
 
 def test_sync_telegram_chats_batch_happy_path_increments_progress(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
@@ -602,10 +602,10 @@ def test_sync_telegram_chats_batch_happy_path_increments_progress(fake_async_red
     }
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats_batch",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats_batch",
               new=AsyncMock(return_value=batch_result)),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
     ):
         result = sync_telegram_chats_batch_task.apply(
             args=[str(user.id), entity_ids]
@@ -622,7 +622,7 @@ def test_sync_telegram_chats_batch_happy_path_increments_progress(fake_async_red
 def test_sync_telegram_chats_batch_dismisses_and_scores_for_affected_contacts(fake_async_redis):
     """Batch task: per-contact calculate_score is called for affected_contact_ids,
     and dismiss_suggestions_for_contacts is called when occurred timestamps are present."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     user = _make_user()
     affected_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
@@ -641,11 +641,11 @@ def test_sync_telegram_chats_batch_dismisses_and_scores_for_affected_contacts(fa
     dismiss_mock = AsyncMock(return_value=1)
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats_batch",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats_batch",
               new=AsyncMock(return_value=batch_result)),
-        patch("app.services.scoring.calculate_score", new=score_mock),
-        patch("app.services.task_jobs.telegram.dismiss_suggestions_for_contacts",
+        patch("app.scoring.service.calculate_score", new=score_mock),
+        patch("app.telegram.tasks.dismiss_suggestions_for_contacts",
               new=dismiss_mock),
     ):
         result = sync_telegram_chats_batch_task.apply(
@@ -660,7 +660,7 @@ def test_sync_telegram_chats_batch_dismisses_and_scores_for_affected_contacts(fa
 
 def test_sync_telegram_chats_batch_flood_wait_releases_lock(fake_redis, fake_async_redis):
     """Batch task on FloodWait: releases lock and returns partial result."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     user = _make_user()
     user_id = str(user.id)
@@ -671,10 +671,10 @@ def test_sync_telegram_chats_batch_flood_wait_releases_lock(fake_redis, fake_asy
     session = _FakeAsyncSession(scalar_results=[user] * (n_attempts + 1))
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats_batch",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats_batch",
               new=AsyncMock(side_effect=FloodWaitError(request=None, capture=30))),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
     ):
         result = sync_telegram_chats_batch_task.apply(
             args=[user_id, [1, 2], lock_token]
@@ -686,7 +686,7 @@ def test_sync_telegram_chats_batch_flood_wait_releases_lock(fake_redis, fake_asy
 
 def test_sync_telegram_chats_batch_generic_error_retries_then_notifies(fake_redis, fake_async_redis):
     """On the final retry of a non-FloodWait failure, notify_sync_failure is dispatched."""
-    from app.services.task_jobs.telegram import sync_telegram_chats_batch_task
+    from app.telegram.tasks import sync_telegram_chats_batch_task
 
     user = _make_user()
     user_id = str(user.id)
@@ -694,11 +694,11 @@ def test_sync_telegram_chats_batch_generic_error_retries_then_notifies(fake_redi
     session = _FakeAsyncSession(scalar_results=[user] * (n_attempts + 1))
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_chats_batch",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_chats_batch",
               new=AsyncMock(side_effect=RuntimeError("kaboom"))),
-        patch("app.services.scoring.calculate_score", new=AsyncMock(return_value=0)),
-        patch("app.services.task_jobs.telegram.notify_sync_failure") as mock_notify,
+        patch("app.scoring.service.calculate_score", new=AsyncMock(return_value=0)),
+        patch("app.telegram.tasks.notify_sync_failure") as mock_notify,
     ):
         result = sync_telegram_chats_batch_task.apply(args=[user_id, [1, 2], "tok"])
 
@@ -715,16 +715,16 @@ def test_sync_telegram_chats_batch_generic_error_retries_then_notifies(fake_redi
 
 
 # Regression test for prior bug: sync_telegram_group_members must remain importable
-# from wherever app/services/task_jobs/telegram.py expects to find it. Commit 208d89b
-# dropped a re-export from app.integrations.telegram and broke the daily group sync;
-# the production import was moved to app.integrations.telegram_groups.
+# from wherever app/telegram/tasks.py expects to find it. Commit 208d89b
+# dropped a re-export from app.telegram.client and broke the daily group sync;
+# the production import was moved to app.telegram.groups.
 def test_sync_telegram_groups_import_is_resolvable():
     """Confirm the import path used by sync_telegram_groups_for_user resolves."""
-    from app.integrations.telegram_groups import sync_telegram_group_members  # noqa: F401
+    from app.telegram.groups import sync_telegram_group_members  # noqa: F401
 
 
 def test_sync_telegram_groups_invalid_user_id(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_groups_for_user
+    from app.telegram.tasks import sync_telegram_groups_for_user
 
     result = sync_telegram_groups_for_user.apply(args=["bad"]).get()
     assert result == {"status": "invalid_user_id"}
@@ -736,20 +736,20 @@ def test_sync_telegram_groups_invalid_user_id(fake_async_redis):
 
 
 def test_sync_telegram_bios_invalid_user_id(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_bios_for_user
+    from app.telegram.tasks import sync_telegram_bios_for_user
 
     result = sync_telegram_bios_for_user.apply(args=["bad"]).get()
     assert result == {"status": "invalid_user_id"}
 
 
 def test_sync_telegram_bios_user_not_found(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_bios_for_user
+    from app.telegram.tasks import sync_telegram_bios_for_user
 
     session = _FakeAsyncSession(scalar_results=[None])
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_bios", new=AsyncMock(return_value=None)),
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_bios", new=AsyncMock(return_value=None)),
     ):
         result = sync_telegram_bios_for_user.apply(args=[str(uuid.uuid4())]).get()
 
@@ -759,15 +759,15 @@ def test_sync_telegram_bios_user_not_found(fake_async_redis):
 
 def test_sync_telegram_bios_happy_path_passes_flags_and_commits(fake_async_redis):
     """exclude_2nd_tier + stale_days args are forwarded to the integration."""
-    from app.services.task_jobs.telegram import sync_telegram_bios_for_user
+    from app.telegram.tasks import sync_telegram_bios_for_user
 
     user = _make_user()
     session = _FakeAsyncSession(scalar_results=[user])
 
     bios_mock = AsyncMock(return_value=None)
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_bios", new=bios_mock),
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_bios", new=bios_mock),
     ):
         result = sync_telegram_bios_for_user.apply(
             args=[str(user.id), True, 14]
@@ -782,17 +782,17 @@ def test_sync_telegram_bios_happy_path_passes_flags_and_commits(fake_async_redis
 
 
 def test_sync_telegram_bios_eager_retries_then_notify_on_final_failure(fake_async_redis):
-    from app.services.task_jobs.telegram import sync_telegram_bios_for_user
+    from app.telegram.tasks import sync_telegram_bios_for_user
 
     user = _make_user()
     n_attempts = sync_telegram_bios_for_user.max_retries + 1
     session = _FakeAsyncSession(scalar_results=[user] * (n_attempts + 1))
 
     with (
-        _patch_session("app.services.task_jobs.telegram", session),
-        patch("app.integrations.telegram.sync_telegram_bios",
+        _patch_session("app.telegram.tasks", session),
+        patch("app.telegram.client.sync_telegram_bios",
               new=AsyncMock(side_effect=RuntimeError("flood detail"))),
-        patch("app.services.task_jobs.telegram.notify_sync_failure") as mock_notify,
+        patch("app.telegram.tasks.notify_sync_failure") as mock_notify,
     ):
         result = sync_telegram_bios_for_user.apply(args=[str(user.id)])
 
@@ -807,7 +807,7 @@ def test_sync_telegram_bios_eager_retries_then_notify_on_final_failure(fake_asyn
 
 
 def test_sync_telegram_notify_invalid_user_id():
-    from app.services.task_jobs.telegram import sync_telegram_notify
+    from app.telegram.tasks import sync_telegram_notify
 
     result = sync_telegram_notify.apply(args=["bad"]).get()
     assert result == {"status": "invalid_user_id"}
@@ -815,7 +815,7 @@ def test_sync_telegram_notify_invalid_user_id():
 
 def test_sync_telegram_notify_writes_notification_and_marks_synced(fake_redis, fake_async_redis):
     """The notify task: builds a notification, marks user.telegram_last_synced_at, releases the lock."""
-    from app.services.task_jobs.telegram import sync_telegram_notify
+    from app.telegram.tasks import sync_telegram_notify
 
     user = _make_user()
     user_id = str(user.id)
@@ -841,7 +841,7 @@ def test_sync_telegram_notify_writes_notification_and_marks_synced(fake_redis, f
         cm.__aexit__.return_value = None
         return cm
 
-    with patch("app.services.task_jobs.telegram.task_session", side_effect=_make_cm):
+    with patch("app.telegram.tasks.task_session", side_effect=_make_cm):
         result = sync_telegram_notify.apply(args=[user_id, lock_token]).get()
 
     assert result == {"status": "ok"}
@@ -858,7 +858,7 @@ def test_sync_telegram_notify_writes_notification_and_marks_synced(fake_redis, f
 
 def test_sync_telegram_notify_empty_activity_body(fake_redis, fake_async_redis):
     """Zero new interactions surfaces 'No new activity' body."""
-    from app.services.task_jobs.telegram import sync_telegram_notify
+    from app.telegram.tasks import sync_telegram_notify
 
     user = _make_user()
     user_id = str(user.id)
@@ -879,7 +879,7 @@ def test_sync_telegram_notify_empty_activity_body(fake_redis, fake_async_redis):
         cm.__aexit__.return_value = None
         return cm
 
-    with patch("app.services.task_jobs.telegram.task_session", side_effect=_make_cm):
+    with patch("app.telegram.tasks.task_session", side_effect=_make_cm):
         sync_telegram_notify.apply(args=[user_id, ""]).get()
 
     notif = next(o for o in notify_session.added if getattr(o, "notification_type", None) == "sync")
@@ -894,7 +894,7 @@ def test_sync_telegram_notify_empty_activity_body(fake_redis, fake_async_redis):
 def test_sync_telegram_for_user_skips_when_api_creds_missing(fake_redis, caplog):
     """If TELEGRAM_API_ID/HASH are not configured, the orchestrator is a no-op."""
     import logging
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user_id = str(uuid.uuid4())
 
@@ -905,7 +905,7 @@ def test_sync_telegram_for_user_skips_when_api_creds_missing(fake_redis, caplog)
 
     with (
         patch("app.core.config.settings", fake_settings),
-        caplog.at_level(logging.WARNING, logger="app.services.task_jobs.common"),
+        caplog.at_level(logging.WARNING, logger="app.tasks.common"),
     ):
         result = tg_mod.sync_telegram_for_user(user_id)
 
@@ -918,7 +918,7 @@ def test_sync_telegram_for_user_skips_when_api_creds_missing(fake_redis, caplog)
 def test_sync_telegram_for_user_skips_when_lock_already_held(fake_redis, caplog):
     """If the per-user lock key already exists, the orchestrator skips."""
     import logging
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user_id = str(uuid.uuid4())
     # Pre-acquire the lock
@@ -931,7 +931,7 @@ def test_sync_telegram_for_user_skips_when_lock_already_held(fake_redis, caplog)
 
     with (
         patch("app.core.config.settings", fake_settings),
-        caplog.at_level(logging.INFO, logger="app.services.task_jobs.common"),
+        caplog.at_level(logging.INFO, logger="app.tasks.common"),
     ):
         result = tg_mod.sync_telegram_for_user(user_id)
 
@@ -945,7 +945,7 @@ def test_sync_telegram_for_user_incremental_chain_when_user_previously_synced(
     fake_redis, fake_async_redis
 ):
     """When telegram_last_synced_at is non-null, an incremental 2-task chain is dispatched."""
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user = _make_user(telegram_last_synced_at=datetime(2026, 5, 1, tzinfo=UTC))
     user_id = str(user.id)
@@ -962,7 +962,7 @@ def test_sync_telegram_for_user_incremental_chain_when_user_previously_synced(
 
     with (
         patch("app.core.config.settings", fake_settings),
-        patch("app.services.task_jobs.telegram.task_session",
+        patch("app.telegram.tasks.task_session",
               side_effect=lambda *a, **kw: _patch_session_value(session)),
         patch("celery.chain", chain_mock),
     ):
@@ -990,7 +990,7 @@ def test_sync_telegram_for_user_first_sync_chunks_dialogs_into_batches(
 ):
     """First sync: collects all dialog IDs, chunks them into BATCH_SIZE-sized batches,
     and builds a chain ending with groups + bios + notify."""
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user_id = str(uuid.uuid4())
     fake_settings = MagicMock()
@@ -1015,8 +1015,8 @@ def test_sync_telegram_for_user_first_sync_chunks_dialogs_into_batches(
 
     with (
         patch("app.core.config.settings", fake_settings),
-        patch("app.services.task_jobs.telegram.task_session", side_effect=_make_cm),
-        patch("app.integrations.telegram.collect_dialog_ids",
+        patch("app.telegram.tasks.task_session", side_effect=_make_cm),
+        patch("app.telegram.client.collect_dialog_ids",
               new=AsyncMock(return_value=dialogs)),
         patch("celery.chain", chain_mock),
     ):
@@ -1035,7 +1035,7 @@ def test_sync_telegram_for_user_first_sync_handles_missing_user_during_collect(
     """If the User row vanishes between the first-sync check and dialog collection,
     _collect returns [] and the orchestrator releases the lock + bails."""
     import logging
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user_id = str(uuid.uuid4())
     fake_settings = MagicMock()
@@ -1055,10 +1055,10 @@ def test_sync_telegram_for_user_first_sync_handles_missing_user_during_collect(
 
     with (
         patch("app.core.config.settings", fake_settings),
-        patch("app.services.task_jobs.telegram.task_session", side_effect=_make_cm),
-        patch("app.integrations.telegram.collect_dialog_ids",
+        patch("app.telegram.tasks.task_session", side_effect=_make_cm),
+        patch("app.telegram.client.collect_dialog_ids",
               new=AsyncMock(return_value=[])),
-        caplog.at_level(logging.INFO, logger="app.services.task_jobs.common"),
+        caplog.at_level(logging.INFO, logger="app.tasks.common"),
     ):
         tg_mod.sync_telegram_for_user(user_id)
 
@@ -1071,7 +1071,7 @@ def test_sync_telegram_for_user_first_sync_releases_lock_when_no_dialogs(
 ):
     """First sync with zero dialogs: release the lock immediately and return."""
     import logging
-    from app.services.task_jobs import telegram as tg_mod
+    from app.telegram import tasks as tg_mod
 
     user_id = str(uuid.uuid4())
     fake_settings = MagicMock()
@@ -1089,10 +1089,10 @@ def test_sync_telegram_for_user_first_sync_releases_lock_when_no_dialogs(
 
     with (
         patch("app.core.config.settings", fake_settings),
-        patch("app.services.task_jobs.telegram.task_session", side_effect=_make_cm),
-        patch("app.integrations.telegram.collect_dialog_ids",
+        patch("app.telegram.tasks.task_session", side_effect=_make_cm),
+        patch("app.telegram.client.collect_dialog_ids",
               new=AsyncMock(return_value=[])),
-        caplog.at_level(logging.INFO, logger="app.services.task_jobs.common"),
+        caplog.at_level(logging.INFO, logger="app.tasks.common"),
     ):
         tg_mod.sync_telegram_for_user(user_id)
 
@@ -1108,7 +1108,7 @@ def test_sync_telegram_for_user_first_sync_releases_lock_when_no_dialogs(
 
 def test_release_lock_falls_back_to_false_on_redis_failure():
     """If the Redis connection throws, _release_lock swallows it and returns False."""
-    from app.services.task_jobs.telegram import _release_lock
+    from app.telegram.tasks import _release_lock
 
     fake_redis_module = MagicMock()
     fake_redis_module.from_url.side_effect = ConnectionError("redis down")

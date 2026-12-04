@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services.event_classifier import (
+from app.followups.event_classifier import (
     _parse_classifier_response,
     classify_tweet,
     classify_bio_change,
@@ -46,7 +46,7 @@ def test_parse_classifier_response_clamps_confidence():
 
 @pytest.mark.asyncio
 async def test_classify_tweet_no_api_key():
-    with patch("app.services.event_classifier.settings") as mock_settings:
+    with patch("app.followups.event_classifier.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = ""
         result = await classify_tweet("Hello world", "testuser")
         assert result["event_type"] == "none"
@@ -63,9 +63,9 @@ async def test_classify_tweet_with_mock_api():
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=mock_response)
 
-    with patch("app.services.event_classifier.settings") as mock_settings:
+    with patch("app.followups.event_classifier.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.event_classifier._get_anthropic_client", return_value=mock_client):
+        with patch("app.followups.event_classifier._get_anthropic_client", return_value=mock_client):
             result = await classify_tweet("Excited to announce I'm joining Google!", "testuser")
             assert result["event_type"] == "job_change"
             assert result["confidence"] == 0.9
@@ -82,8 +82,8 @@ async def test_classify_bio_change_with_mock_api():
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(return_value=mock_response)
 
-    with patch("app.services.event_classifier.settings") as mock_settings:
+    with patch("app.followups.event_classifier.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.event_classifier._get_anthropic_client", return_value=mock_client):
+        with patch("app.followups.event_classifier._get_anthropic_client", return_value=mock_client):
             result = await classify_bio_change("Engineer at Startup", "CTO at BigCo", "testuser")
             assert result["event_type"] == "job_change"

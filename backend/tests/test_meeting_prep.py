@@ -21,11 +21,11 @@ class _FakeGoogleAccount:
         self.email = email
 
 
-@patch("app.integrations.gmail_send.build")
-@patch("app.integrations.gmail_send.Credentials")
+@patch("app.google.gmail_send.build")
+@patch("app.google.gmail_send.Credentials")
 def test_send_email_calls_gmail_api(mock_creds_cls, mock_build):
     """send_email builds credentials, sends message, and returns True."""
-    from app.integrations.gmail_send import send_email
+    from app.google.gmail_send import send_email
 
     mock_service = MagicMock()
     mock_build.return_value = mock_service
@@ -39,11 +39,11 @@ def test_send_email_calls_gmail_api(mock_creds_cls, mock_build):
     mock_service.users.return_value.messages.return_value.send.assert_called_once()
 
 
-@patch("app.integrations.gmail_send.build")
-@patch("app.integrations.gmail_send.Credentials")
+@patch("app.google.gmail_send.build")
+@patch("app.google.gmail_send.Credentials")
 def test_send_email_returns_false_on_network_failure(mock_creds_cls, mock_build):
     """send_email returns False when the API execute() raises a generic exception."""
-    from app.integrations.gmail_send import send_email
+    from app.google.gmail_send import send_email
 
     mock_service = MagicMock()
     mock_build.return_value = mock_service
@@ -57,13 +57,13 @@ def test_send_email_returns_false_on_network_failure(mock_creds_cls, mock_build)
     assert result is False
 
 
-@patch("app.integrations.gmail_send.build")
-@patch("app.integrations.gmail_send.Credentials")
+@patch("app.google.gmail_send.build")
+@patch("app.google.gmail_send.Credentials")
 def test_send_email_returns_auth_error_on_refresh_failure(mock_creds_cls, mock_build):
     """send_email returns 'auth_error' when credential refresh fails."""
     from google.auth.exceptions import RefreshError
 
-    from app.integrations.gmail_send import send_email
+    from app.google.gmail_send import send_email
 
     mock_build.side_effect = RefreshError("token revoked")
 
@@ -168,7 +168,7 @@ class TestGetUpcomingMeetings:
     @pytest.mark.asyncio
     async def test_returns_meetings_in_window(self):
         """Two interactions with the same event_id collapse into 1 meeting with 2 contact_ids."""
-        from app.services.meeting_prep import get_upcoming_meetings
+        from app.meeting_prep.service import get_upcoming_meetings
 
         user_id = uuid.uuid4()
         c1 = uuid.uuid4()
@@ -212,7 +212,7 @@ class TestGetUpcomingMeetings:
     @pytest.mark.asyncio
     async def test_returns_empty_for_no_meetings(self):
         """No matching interactions → empty list."""
-        from app.services.meeting_prep import get_upcoming_meetings
+        from app.meeting_prep.service import get_upcoming_meetings
 
         db = AsyncMock()
         db.execute.return_value = _FakeResult([])
@@ -236,7 +236,7 @@ class TestBuildPrepBrief:
     @pytest.mark.asyncio
     async def test_builds_brief_for_known_contacts(self):
         """A contact with 1 interaction produces a complete brief dict."""
-        from app.services.meeting_prep import build_prep_brief
+        from app.meeting_prep.service import build_prep_brief
 
         contact = _FakeContact()
         interaction = _FakeInteraction(
@@ -275,7 +275,7 @@ class TestBuildPrepBrief:
     @pytest.mark.asyncio
     async def test_returns_empty_for_unknown_contact_ids(self):
         """No matching contacts → empty list."""
-        from app.services.meeting_prep import build_prep_brief
+        from app.meeting_prep.service import build_prep_brief
 
         db = AsyncMock()
         db.execute.side_effect = [
@@ -295,11 +295,11 @@ class TestBuildPrepBrief:
 
 class TestGenerateTalkingPoints:
     @pytest.mark.asyncio
-    @patch("app.services.meeting_prep._call_anthropic_with_retry")
-    @patch("app.services.meeting_prep.settings")
+    @patch("app.meeting_prep.service._call_anthropic_with_retry")
+    @patch("app.meeting_prep.service.settings")
     async def test_returns_talking_points(self, mock_settings, mock_api_call):
         """Successful API call returns the AI-generated text."""
-        from app.services.meeting_prep import generate_talking_points
+        from app.meeting_prep.service import generate_talking_points
 
         mock_settings.ANTHROPIC_API_KEY = "test-key"
 
@@ -330,11 +330,11 @@ class TestGenerateTalkingPoints:
         mock_api_call.assert_called_once()
 
     @pytest.mark.asyncio
-    @patch("app.services.meeting_prep._call_anthropic_with_retry")
-    @patch("app.services.meeting_prep.settings")
+    @patch("app.meeting_prep.service._call_anthropic_with_retry")
+    @patch("app.meeting_prep.service.settings")
     async def test_returns_empty_on_api_failure(self, mock_settings, mock_api_call):
         """API exception → graceful degradation, returns empty string."""
-        from app.services.meeting_prep import generate_talking_points
+        from app.meeting_prep.service import generate_talking_points
 
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         mock_api_call.side_effect = Exception("API unreachable")
@@ -354,7 +354,7 @@ class TestGenerateTalkingPoints:
 class TestComposePrepEmail:
     def test_renders_html_with_known_contacts(self):
         """HTML output includes attendee details, score, bio, and talking points."""
-        from app.services.meeting_prep import compose_prep_email
+        from app.meeting_prep.service import compose_prep_email
 
         meeting = {
             "event_id": "evt123",
@@ -402,7 +402,7 @@ class TestComposePrepEmail:
 
     def test_renders_html_without_talking_points(self):
         """Empty talking points → 'Suggested Talking Points' section not present."""
-        from app.services.meeting_prep import compose_prep_email
+        from app.meeting_prep.service import compose_prep_email
 
         meeting = {
             "event_id": "evt456",
@@ -423,15 +423,15 @@ class TestComposePrepEmail:
 
 
 class TestScanAndSendMeetingPreps:
-    @patch("app.services.task_jobs.meeting_prep._run")
+    @patch("app.meeting_prep.tasks._run")
     def test_task_is_callable(self, mock_run):
-        from app.services.task_jobs.meeting_prep import scan_meeting_preps
+        from app.meeting_prep.tasks import scan_meeting_preps
         mock_run.return_value = {"sent": 0, "skipped": 0, "errors": 0}
         result = scan_meeting_preps()
         mock_run.assert_called_once()
 
     def test_task_registered_in_tasks_module(self):
-        from app.services.tasks import scan_meeting_preps
+        from app.tasks.registry import scan_meeting_preps
         assert callable(scan_meeting_preps)
 
     def test_task_in_beat_schedule(self):
@@ -472,10 +472,10 @@ class TestMeetingPrepIntegration:
     """End-to-end test: build brief → talking points → compose email."""
 
     @pytest.mark.asyncio
-    @patch("app.services.meeting_prep._call_anthropic_with_retry")
-    @patch("app.services.meeting_prep.settings")
+    @patch("app.meeting_prep.service._call_anthropic_with_retry")
+    @patch("app.meeting_prep.service.settings")
     async def test_full_flow(self, mock_settings, mock_retry_call):
-        from app.services.meeting_prep import (
+        from app.meeting_prep.service import (
             build_prep_brief,
             compose_prep_email,
             generate_talking_points,

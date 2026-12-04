@@ -1,4 +1,4 @@
-"""Tests for app.services.org_identity_resolution."""
+"""Tests for app.organizations.identity_resolution."""
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.organization import Organization
 from app.models.user import User
-from app.services.org_identity_resolution import merge_org_pair
+from app.organizations.identity_resolution import merge_org_pair
 
 
 @pytest.mark.asyncio
@@ -79,7 +79,7 @@ async def test_merge_org_pair_does_not_overwrite_target_fields(
     assert target.industry == "Research"
 
 
-from app.services.org_identity_resolution import find_deterministic_org_matches
+from app.organizations.identity_resolution import find_deterministic_org_matches
 
 
 @pytest.mark.asyncio
@@ -140,7 +140,7 @@ async def test_deterministic_cross_user_isolation(
     assert len(pairs) == 0  # cross-user pairs never match
 
 
-from app.services.org_identity_resolution import find_probabilistic_org_matches
+from app.organizations.identity_resolution import find_probabilistic_org_matches
 
 
 @pytest.mark.asyncio
@@ -180,7 +180,7 @@ async def test_probabilistic_filters_below_threshold(db: AsyncSession, test_user
 
 
 from app.models.org_identity_match import OrgIdentityMatch
-from app.services.org_identity_resolution import scan_org_duplicates
+from app.organizations.identity_resolution import scan_org_duplicates
 
 
 @pytest.mark.asyncio

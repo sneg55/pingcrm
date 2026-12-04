@@ -53,7 +53,7 @@ def _dm_event(event_id: str, sender_id: str, text: str, convo_id: str = "") -> d
 @pytest.mark.asyncio
 async def test_fetch_dm_stale_cursor_retries_without_since_id():
     """When fetch_dm_conversations gets 400 with since_id, it retries without since_id."""
-    from app.integrations.twitter import fetch_dm_conversations
+    from app.twitter.client import fetch_dm_conversations
 
     call_count = 0
 
@@ -91,7 +91,7 @@ async def test_fetch_dm_stale_cursor_retries_without_since_id():
 @pytest.mark.asyncio
 async def test_fetch_dm_400_without_cursor_raises():
     """400 without since_id still raises HTTPStatusError."""
-    from app.integrations.twitter import fetch_dm_conversations
+    from app.twitter.client import fetch_dm_conversations
 
     async def _mock_get(url, *, headers=None, params=None, **kwargs):
         return _make_response(400, {"detail": "Bad request"})
@@ -128,8 +128,8 @@ async def test_sync_twitter_dms_creates_interactions(db: AsyncSession, test_user
 
     id_map = {test_contact.twitter_user_id: test_contact}
 
-    with patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
-        from app.integrations.twitter import sync_twitter_dms
+    with patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
+        from app.twitter.client import sync_twitter_dms
         result = await sync_twitter_dms(
             test_user, db,
             _id_map=id_map,
@@ -179,8 +179,8 @@ async def test_sync_twitter_dms_dedup_skips_existing(db: AsyncSession, test_user
 
     id_map = {test_contact.twitter_user_id: test_contact}
 
-    with patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
-        from app.integrations.twitter import sync_twitter_dms
+    with patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
+        from app.twitter.client import sync_twitter_dms
         result = await sync_twitter_dms(
             test_user, db,
             _id_map=id_map,
@@ -213,8 +213,8 @@ async def test_sync_twitter_dms_updates_cursor(db: AsyncSession, test_user: User
 
     id_map = {test_contact.twitter_user_id: test_contact}
 
-    with patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
-        from app.integrations.twitter import sync_twitter_dms
+    with patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
+        from app.twitter.client import sync_twitter_dms
         await sync_twitter_dms(
             test_user, db,
             _id_map=id_map,
@@ -241,8 +241,8 @@ async def test_sync_twitter_dms_updates_last_interaction_at(db: AsyncSession, te
 
     id_map = {test_contact.twitter_user_id: test_contact}
 
-    with patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
-        from app.integrations.twitter import sync_twitter_dms
+    with patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(return_value=events)):
+        from app.twitter.client import sync_twitter_dms
         await sync_twitter_dms(
             test_user, db,
             _id_map=id_map,
@@ -270,12 +270,12 @@ async def test_sync_twitter_dms_autocreates_contact(db: AsyncSession, test_user:
 
     # Mock the user lookup to return profile data for the unknown participant
     with (
-        patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(return_value=events)),
-        patch("app.integrations.twitter_dms._lookup_twitter_users_by_ids", new=AsyncMock(return_value={
+        patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(return_value=events)),
+        patch("app.twitter.dms._lookup_twitter_users_by_ids", new=AsyncMock(return_value={
             "tw_unknown_999": {"username": "newuser", "name": "New User"},
         })),
     ):
-        from app.integrations.twitter import sync_twitter_dms
+        from app.twitter.client import sync_twitter_dms
         result = await sync_twitter_dms(
             test_user, db,
             _id_map=id_map,
@@ -316,7 +316,7 @@ async def test_sync_twitter_dms_users_me_401_propagates(db: AsyncSession, test_u
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
     with patch("httpx.AsyncClient", return_value=mock_client):
-        from app.integrations.twitter import sync_twitter_dms
+        from app.twitter.client import sync_twitter_dms
         with pytest.raises(httpx.HTTPStatusError):
             await sync_twitter_dms(
                 test_user, db,

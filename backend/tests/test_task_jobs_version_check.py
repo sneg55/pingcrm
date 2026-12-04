@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.version_check.
+"""Unit tests for app.version.tasks.
 
 The Celery task is a thin wrapper around ``version_checker.is_disabled`` and
 ``version_checker.refresh_cache``. There's no closure to lift — instead we mock
@@ -10,18 +10,18 @@ from __future__ import annotations
 import logging
 from unittest.mock import AsyncMock, patch
 
-from app.services.task_jobs.version_check import check_for_updates
+from app.version.tasks import check_for_updates
 
 
 def test_returns_early_when_disabled():
     """If is_disabled() is truthy, refresh_cache must not be invoked."""
     with (
         patch(
-            "app.services.task_jobs.version_check.is_disabled",
+            "app.version.tasks.is_disabled",
             return_value=True,
         ) as mock_disabled,
         patch(
-            "app.services.task_jobs.version_check.refresh_cache",
+            "app.version.tasks.refresh_cache",
             new=AsyncMock(),
         ) as mock_refresh,
     ):
@@ -37,11 +37,11 @@ def test_invokes_refresh_cache_when_enabled():
     asyncio.run inside the task body."""
     with (
         patch(
-            "app.services.task_jobs.version_check.is_disabled",
+            "app.version.tasks.is_disabled",
             return_value=False,
         ),
         patch(
-            "app.services.task_jobs.version_check.refresh_cache",
+            "app.version.tasks.refresh_cache",
             new=AsyncMock(return_value=None),
         ) as mock_refresh,
     ):
@@ -56,14 +56,14 @@ def test_swallows_exceptions_and_logs(caplog):
     return None — never propagate to Celery (no retry configured)."""
     with (
         patch(
-            "app.services.task_jobs.version_check.is_disabled",
+            "app.version.tasks.is_disabled",
             return_value=False,
         ),
         patch(
-            "app.services.task_jobs.version_check.refresh_cache",
+            "app.version.tasks.refresh_cache",
             new=AsyncMock(side_effect=RuntimeError("github timed out")),
         ),
-        caplog.at_level(logging.ERROR, logger="app.services.task_jobs.version_check"),
+        caplog.at_level(logging.ERROR, logger="app.version.tasks"),
     ):
         result = check_for_updates.apply().get()
 
@@ -98,11 +98,11 @@ def test_is_disabled_check_happens_before_refresh():
 
     with (
         patch(
-            "app.services.task_jobs.version_check.is_disabled",
+            "app.version.tasks.is_disabled",
             side_effect=fake_is_disabled,
         ),
         patch(
-            "app.services.task_jobs.version_check.refresh_cache",
+            "app.version.tasks.refresh_cache",
             new=fake_refresh,
         ),
     ):

@@ -1,9 +1,9 @@
-"""Tests for app.services.version_checker."""
+"""Tests for app.version.checker."""
 import httpx
 import pytest
 import respx
 
-from app.services.version_checker import GITHUB_RELEASES_URL, fetch_latest_release
+from app.version.checker import GITHUB_RELEASES_URL, fetch_latest_release
 
 
 @pytest.mark.asyncio
@@ -63,7 +63,7 @@ async def test_fetch_returns_none_on_malformed_json(caplog):
     assert result is None
 
 
-from app.services.version_checker import compare_versions
+from app.version.checker import compare_versions
 
 
 @pytest.mark.parametrize(
@@ -88,7 +88,7 @@ import json
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
-from app.services.version_checker import (
+from app.version.checker import (
     CACHE_KEY,
     CACHE_TTL_S,
     FAILURE_KEY,
@@ -102,7 +102,7 @@ from app.services.version_checker import (
 async def test_refresh_cache_stores_release_on_success(monkeypatch):
     fake_redis = AsyncMock()
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
 
     with respx.mock() as mock:
@@ -132,7 +132,7 @@ async def test_refresh_cache_stores_release_on_success(monkeypatch):
 async def test_refresh_cache_writes_failure_marker_on_error(monkeypatch):
     fake_redis = AsyncMock()
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
 
     with respx.mock() as mock:
@@ -155,10 +155,10 @@ async def test_get_cached_status_returns_data_when_cached(monkeypatch):
         "fetched_at": datetime(2026, 5, 12, tzinfo=timezone.utc).isoformat(),
     }))
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
 
     status = await get_cached_status()
@@ -175,10 +175,10 @@ async def test_get_cached_status_empty_cache(monkeypatch):
     fake_redis = AsyncMock()
     fake_redis.get = AsyncMock(return_value=None)
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
 
     status = await get_cached_status()
@@ -191,9 +191,9 @@ async def test_get_cached_status_empty_cache(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_get_cached_status_disabled_env(monkeypatch):
-    monkeypatch.setattr("app.services.version_checker.settings.DISABLE_UPDATE_CHECK", "1")
+    monkeypatch.setattr("app.version.checker.settings.DISABLE_UPDATE_CHECK", "1")
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
     status = await get_cached_status()
     assert status.disabled is True

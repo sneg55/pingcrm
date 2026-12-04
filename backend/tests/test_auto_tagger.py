@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services.auto_tagger import (
+from app.tagging.auto_tagger import (
     _build_contact_summary,
     _parse_json_response,
     assign_tags,
@@ -206,7 +206,7 @@ def _make_mock_client(response_text: str):
 
 @pytest.mark.asyncio
 async def test_discover_taxonomy_no_api_key():
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = ""
         result = await discover_taxonomy([{"full_name": "Alice"}])
     assert result == {}
@@ -214,7 +214,7 @@ async def test_discover_taxonomy_no_api_key():
 
 @pytest.mark.asyncio
 async def test_discover_taxonomy_empty_contacts():
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await discover_taxonomy([])
     assert result == {}
@@ -225,9 +225,9 @@ async def test_discover_taxonomy_valid_response():
     taxonomy_json = '{"Role": ["CEO", "CTO"], "Industry": ["Tech"]}'
     mock_client = _make_mock_client(taxonomy_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.auto_tagger._get_anthropic_client", return_value=mock_client):
+        with patch("app.tagging.auto_tagger._get_anthropic_client", return_value=mock_client):
             result = await discover_taxonomy([{"full_name": "Alice", "title": "CEO"}])
 
     assert "Role" in result
@@ -245,9 +245,9 @@ async def test_discover_taxonomy_batching_60_contacts():
 
     contacts = [{"full_name": f"Contact {i}"} for i in range(60)]
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.auto_tagger._get_anthropic_client", return_value=mock_client):
+        with patch("app.tagging.auto_tagger._get_anthropic_client", return_value=mock_client):
             result = await discover_taxonomy(contacts)
 
     # Should have been called twice (batch 1: 50 contacts, batch 2: 10 contacts)
@@ -264,9 +264,9 @@ async def test_discover_taxonomy_first_batch_failure_raises():
 
     contacts = [{"full_name": "Alice"}]
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.auto_tagger._get_anthropic_client", return_value=mock_client):
+        with patch("app.tagging.auto_tagger._get_anthropic_client", return_value=mock_client):
             with pytest.raises(RuntimeError, match="API down"):
                 await discover_taxonomy(contacts)
 
@@ -295,9 +295,9 @@ async def test_discover_taxonomy_second_batch_failure_continues():
 
     contacts = [{"full_name": f"Contact {i}"} for i in range(60)]
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.auto_tagger._get_anthropic_client", return_value=mock_client):
+        with patch("app.tagging.auto_tagger._get_anthropic_client", return_value=mock_client):
             result = await discover_taxonomy(contacts)
 
     # First batch succeeded, so we get partial results
@@ -311,7 +311,7 @@ async def test_discover_taxonomy_second_batch_failure_continues():
 
 @pytest.mark.asyncio
 async def test_assign_tags_no_api_key():
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = ""
         result = await assign_tags({"full_name": "Alice"}, {"Role": ["CEO"]})
     assert result == []
@@ -323,7 +323,7 @@ async def test_assign_tags_returns_matching_tags():
     response_json = '{"tags": ["CEO", "Founder"], "new_tags": []}'
     mock_client = _make_mock_client(response_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags(
             {"full_name": "Alice", "title": "CEO and Founder"},
@@ -342,7 +342,7 @@ async def test_assign_tags_filters_out_tags_not_in_taxonomy():
     response_json = '{"tags": ["CEO", "Alien Overlord"], "new_tags": []}'
     mock_client = _make_mock_client(response_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags(
             {"full_name": "Alice"},
@@ -361,7 +361,7 @@ async def test_assign_tags_case_insensitive_match_returns_canonical():
     response_json = '{"tags": ["ceo"], "new_tags": []}'
     mock_client = _make_mock_client(response_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags(
             {"full_name": "Alice"},
@@ -378,7 +378,7 @@ async def test_assign_tags_api_failure_returns_empty_list():
     mock_client = MagicMock()
     mock_client.messages.create = AsyncMock(side_effect=RuntimeError("API error"))
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags(
             {"full_name": "Alice"},
@@ -393,7 +393,7 @@ async def test_assign_tags_api_failure_returns_empty_list():
 async def test_assign_tags_invalid_json_response_returns_empty_list():
     mock_client = _make_mock_client("not json at all")
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags(
             {"full_name": "Alice"},
@@ -411,9 +411,9 @@ async def test_assign_tags_uses_provided_client_not_new_one():
     response_json = '{"tags": ["Engineer"], "new_tags": []}'
     mock_client = _make_mock_client(response_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
-        with patch("app.services.auto_tagger._get_anthropic_client") as mock_factory:
+        with patch("app.tagging.auto_tagger._get_anthropic_client") as mock_factory:
             result = await assign_tags(
                 {"full_name": "Bob", "title": "Software Engineer"},
                 taxonomy,
@@ -430,7 +430,7 @@ async def test_assign_tags_empty_tags_in_response():
     response_json = '{"tags": [], "new_tags": []}'
     mock_client = _make_mock_client(response_json)
 
-    with patch("app.services.auto_tagger.settings") as mock_settings:
+    with patch("app.tagging.auto_tagger.settings") as mock_settings:
         mock_settings.ANTHROPIC_API_KEY = "test-key"
         result = await assign_tags({"full_name": "Alice"}, taxonomy, client=mock_client)
 

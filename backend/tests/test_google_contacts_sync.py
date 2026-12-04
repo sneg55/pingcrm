@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.google_contacts import fetch_google_contacts, _extract_contact_fields
+from app.google.contacts_client import fetch_google_contacts, _extract_contact_fields
 from app.models.contact import Contact
 from app.models.user import User
 
@@ -82,7 +82,7 @@ class TestFetchGoogleContacts:
         ]
         mock_service = _build_mock_service([persons])
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("fake-token")
 
         assert len(result) == 2
@@ -96,7 +96,7 @@ class TestFetchGoogleContacts:
         page3 = [_make_person("people/c3", "Carol", "White", emails=["c@ex.com"])]
         mock_service = _build_mock_service([page1, page2, page3])
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("fake-token")
 
         assert len(result) == 3
@@ -114,7 +114,7 @@ class TestFetchGoogleContacts:
         ]
         mock_service = _build_mock_service([persons])
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("fake-token")
 
         assert len(result) == 2
@@ -132,7 +132,7 @@ class TestFetchGoogleContacts:
         error = HttpError(resp=mock_resp, content=b"Forbidden")
         mock_service.people.return_value.connections.return_value.list.return_value.execute.side_effect = error
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             with pytest.raises(HttpError):
                 fetch_google_contacts("bad-token")
 
@@ -147,7 +147,7 @@ class TestFetchGoogleContacts:
         error = HttpError(resp=mock_resp, content=b"Rate limit exceeded")
         mock_service.people.return_value.connections.return_value.list.return_value.execute.side_effect = error
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             with pytest.raises(HttpError) as exc_info:
                 fetch_google_contacts("token")
 
@@ -158,7 +158,7 @@ class TestFetchGoogleContacts:
         mock_service = MagicMock()
         mock_service.people.return_value.connections.return_value.list.return_value.execute.return_value = {}
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("token")
 
         assert result == []
@@ -168,7 +168,7 @@ class TestFetchGoogleContacts:
         persons = [_make_person("people/abc999", "Alice", "Smith", emails=["a@ex.com"])]
         mock_service = _build_mock_service([persons])
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("token")
 
         assert result[0]["resource_name"] == "people/abc999"
@@ -182,7 +182,7 @@ class TestFetchGoogleContacts:
         ]
         mock_service = _build_mock_service([persons])
 
-        with patch("app.integrations.google_contacts._build_people_service", return_value=mock_service):
+        with patch("app.google.contacts_client._build_people_service", return_value=mock_service):
             result = fetch_google_contacts("token")
 
         assert len(result) == 2

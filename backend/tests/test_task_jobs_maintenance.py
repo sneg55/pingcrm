@@ -1,4 +1,4 @@
-"""Unit tests for app.services.task_jobs.maintenance.
+"""Unit tests for app.tasks.maintenance.
 
 These tests exercise the lifted ``_refresh_org_stats`` / ``_backfill_org_logos``
 coroutines against a real Postgres test database (via the conftest ``db``
@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.task_jobs.maintenance import (
+from app.tasks.maintenance import (
     _backfill_org_logos,
     _refresh_org_stats,
     backfill_org_logos_task,
@@ -74,7 +74,7 @@ async def test_backfill_org_logos_returns_count_and_commits(db: AsyncSession):
     """Wrapper delegates to organization_service.backfill_org_logos, commits,
     and returns the underlying count verbatim."""
     with patch(
-        "app.services.task_jobs.maintenance.backfill_org_logos",
+        "app.tasks.maintenance.backfill_org_logos",
         new=AsyncMock(return_value=7),
     ) as mock_backfill:
         # Spy the commit
@@ -91,7 +91,7 @@ async def test_backfill_org_logos_zero_count_still_commits(db: AsyncSession):
     """Even when nothing was updated, the wrapper still commits — this matches
     the original closure's behavior and keeps the contract simple."""
     with patch(
-        "app.services.task_jobs.maintenance.backfill_org_logos",
+        "app.tasks.maintenance.backfill_org_logos",
         new=AsyncMock(return_value=0),
     ):
         with patch.object(db, "commit", new=AsyncMock(wraps=db.commit)) as mock_commit:
@@ -104,7 +104,7 @@ async def test_backfill_org_logos_zero_count_still_commits(db: AsyncSession):
 @pytest.mark.asyncio
 async def test_backfill_org_logos_propagates_service_failure(db: AsyncSession):
     with patch(
-        "app.services.task_jobs.maintenance.backfill_org_logos",
+        "app.tasks.maintenance.backfill_org_logos",
         new=AsyncMock(side_effect=RuntimeError("logo fetch broke")),
     ):
         with patch.object(db, "commit", new=AsyncMock(wraps=db.commit)) as mock_commit:
@@ -132,11 +132,11 @@ def test_refresh_org_stats_celery_wrapper_returns_status_ok():
     returns the ``{"status": "ok"}`` envelope."""
     with (
         patch(
-            "app.services.task_jobs.maintenance._refresh_org_stats",
+            "app.tasks.maintenance._refresh_org_stats",
             new=AsyncMock(return_value=None),
         ) as mock_impl,
         patch(
-            "app.services.task_jobs.maintenance.task_session",
+            "app.tasks.maintenance.task_session",
         ) as mock_session,
     ):
         mock_session.return_value = _patched_task_session_cm()
@@ -151,11 +151,11 @@ def test_backfill_org_logos_task_wrapper_returns_updated_count():
     in the envelope."""
     with (
         patch(
-            "app.services.task_jobs.maintenance._backfill_org_logos",
+            "app.tasks.maintenance._backfill_org_logos",
             new=AsyncMock(return_value=12),
         ) as mock_impl,
         patch(
-            "app.services.task_jobs.maintenance.task_session",
+            "app.tasks.maintenance.task_session",
         ) as mock_session,
     ):
         mock_session.return_value = _patched_task_session_cm()
@@ -168,11 +168,11 @@ def test_backfill_org_logos_task_wrapper_returns_updated_count():
 def test_backfill_org_logos_task_wrapper_handles_zero_updates():
     with (
         patch(
-            "app.services.task_jobs.maintenance._backfill_org_logos",
+            "app.tasks.maintenance._backfill_org_logos",
             new=AsyncMock(return_value=0),
         ),
         patch(
-            "app.services.task_jobs.maintenance.task_session",
+            "app.tasks.maintenance.task_session",
         ) as mock_session,
     ):
         mock_session.return_value = _patched_task_session_cm()

@@ -4,23 +4,27 @@ FastAPI app, Celery worker and MCP server. Run every command below from `backend
 
 ## Layout
 
+Organized by feature: each package under `app/` holds that feature's routes (`api.py`), external client, logic and Celery tasks (`tasks.py`). The architecture doc (`docs/docs/architecture.md`) lists every feature package.
+
 ```
 backend/
 ├── app/
 │   ├── main.py         # FastAPI app; `fastapi_app` is the ASGI app, `app` wraps it
+│   ├── <feature>/      # contacts, followups, telegram, twitter, google, organizations, ...
+│   ├── contacts/routes/  # Contact sub-routers mounted under /api/v1/contacts
+│   ├── tasks/          # Celery registry (registry.py) and shared task helpers
 │   ├── models/         # SQLAlchemy models (`__init__.py` imports every model)
-│   ├── schemas/        # Pydantic schemas
-│   ├── api/            # Route handlers; contact sub-routers in api/contacts_routes/
-│   ├── services/       # Business logic; Celery task bodies in services/task_jobs/
-│   ├── integrations/   # Gmail, Telegram, Twitter, LinkedIn, WhatsApp, Apollo clients
+│   ├── schemas/        # Pydantic schemas shared across features
 │   ├── constants/      # Provider enum, ErrorId registry
-│   └── core/           # Config, auth, deps, Celery app
+│   └── core/           # Config, auth, deps, Celery app, static paths
 ├── mcp_server/         # MCP server (6 read-only tools)
 ├── worker.py           # Celery entry point
 ├── alembic/            # DB migrations
 ├── scripts/            # CI guards and one-off maintenance scripts
 └── tests/
 ```
+
+New code goes in the feature it belongs to. Create a new feature package rather than a generic `services/` or `utils/` module.
 
 ## Commands
 
@@ -36,7 +40,6 @@ celery -A worker.celery_app beat --loglevel=info
 celery -A worker.celery_app worker --loglevel=info
 
 PYTHONPATH=. python3 scripts/check_response_models.py
-PYTHONPATH=. python3 scripts/check_import_boundaries.py
 
 pip install -r requirements-test.txt
 createdb pingcrm_test
@@ -71,8 +74,8 @@ Structured JSON with rotating files: `logs/pingcrm.log` locally (10MB, 5 backups
 
 - **Settings come from `app.core.config.settings`.** Only `app/core/` reads `os.environ`; everywhere else, add a field to `Settings`. Static file locations come from `app/core/static_paths.py`.
 - **Use `Provider` and `ErrorId` from `app.constants`** instead of bare provider strings and ad hoc error messages.
-- **Register new Celery tasks in `app/services/tasks.py`.** Celery discovers tasks via `include=["app.services.tasks"]` in `app/core/celery_app.py`. Tasks defined in `app/services/task_jobs/<module>.py` only get registered when re-exported from `tasks.py` (both the import and the `__all__` list). Skipping this causes `.delay()` to silently enqueue to a task name no worker consumes.
-- **Update the route-inventory snapshot when adding contact routes.** `tests/test_route_inventory.py` keeps two lists (`expected` and `must_be_before_param`) that mirror `/api/v1/contacts/*` paths. Adding any sub-router under `contacts_routes/` requires appending to both.
-- **Avoid circular imports via `app/models/__init__.py`.** That file eagerly imports every model. A listener in `app/models/` (e.g., `listeners.py`) that imports from `app/services/` risks a partial-init cycle whenever the service transitively imports a model. Lazy-import the service inside the handler body, not at module top level.
+- **Register new Celery tasks in `app/tasks/registry.py`.** Celery loads tasks via `include=["app.tasks.registry"]` in `app/core/celery_app.py`. A task defined in a feature's `tasks.py` only gets registered when re-exported from `registry.py` (both the import and the `__all__` list). Skipping this causes `.delay()` to silently enqueue to a task name no worker consumes. Give every task an explicit `name="app.services.tasks.<function>"`: that prefix is the stable wire name the beat schedule and queued messages use, not a module path.
+- **Update the route-inventory snapshot when adding contact routes.** `tests/test_route_inventory.py` keeps two lists (`expected` and `must_be_before_param`) that mirror `/api/v1/contacts/*` paths. Adding any sub-router under `app/contacts/routes/` requires appending to both.
+- **Avoid circular imports via `app/models/__init__.py`.** That file eagerly imports every model. A listener in `app/models/` (e.g., `listeners.py`) that imports from a feature package risks a partial-init cycle whenever the service transitively imports a model. Lazy-import the service inside the handler body, not at module top level.
 - **Twitter polling strategy:** cron only polls bios via bird CLI; tweet fetching + LLM classification is on-demand for suggestion generation (not daily).
 - **Every endpoint declares `response_model`.** `scripts/check_response_models.py` enforces it.

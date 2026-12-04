@@ -40,7 +40,7 @@ async def test_connect_phone_number_invalid_returns_502_with_specific_message(
         pass
 
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(side_effect=PhoneNumberInvalidError("bad number")),
     ):
         response = await client.post(
@@ -66,7 +66,7 @@ async def test_connect_flood_wait_returns_502_with_specific_message(
         pass
 
     with patch(
-        "app.integrations.telegram.connect_telegram",
+        "app.telegram.client.connect_telegram",
         new=AsyncMock(side_effect=FloodWaitError("wait 60s")),
     ):
         response = await client.post(
@@ -94,7 +94,7 @@ async def test_verify_session_password_needed_returns_requires_2fa(
     from telethon.errors import SessionPasswordNeededError
 
     with patch(
-        "app.integrations.telegram.verify_telegram",
+        "app.telegram.client.verify_telegram",
         new=AsyncMock(side_effect=SessionPasswordNeededError(request=None)),
     ):
         response = await client.post(
@@ -135,7 +135,7 @@ async def test_verify_2fa_success_returns_connected_true(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.verify_telegram_2fa",
+        "app.telegram.client.verify_telegram_2fa",
         new=AsyncMock(return_value=None),
     ):
         response = await client.post(
@@ -231,7 +231,7 @@ async def test_verify_2fa_wrong_password_returns_400_with_specific_message(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.verify_telegram_2fa",
+        "app.telegram.client.verify_telegram_2fa",
         new=AsyncMock(side_effect=PasswordHashInvalidError("bad pw")),
     ):
         response = await client.post(
@@ -260,7 +260,7 @@ async def test_verify_2fa_generic_error_returns_400(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.telegram.verify_telegram_2fa",
+        "app.telegram.client.verify_telegram_2fa",
         new=AsyncMock(side_effect=RuntimeError("network error")),
     ):
         response = await client.post(
@@ -320,7 +320,7 @@ async def test_common_groups_returns_cached_groups_on_redis_hit(
 
     with patch("app.core.redis.get_redis", return_value=mock_redis):
         with patch(
-            "app.services.telegram_service.get_common_groups_cached",
+            "app.telegram.service.get_common_groups_cached",
             new=AsyncMock(return_value=[]),
         ) as mock_service:
             response = await client.get(

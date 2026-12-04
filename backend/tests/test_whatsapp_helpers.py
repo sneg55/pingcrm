@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.whatsapp_helpers import (
+from app.whatsapp.helpers import (
     find_contact_by_phone_list,
     find_contact_by_whatsapp_phone,
     normalize_phone,

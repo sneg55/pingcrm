@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import hash_password
-from app.integrations.google_accounts import load_google_mailboxes
+from app.google.accounts import load_google_mailboxes
 from app.models.google_account import GoogleAccount
 from app.models.user import User
 
@@ -23,13 +23,13 @@ def _patch_redis():
     fr = fakeredis.aioredis.FakeRedis(decode_responses=True)
     _fake_redis_instance = fr
     with patch("app.core.redis.get_redis", return_value=fr), \
-         patch("app.api.auth_google.get_redis", return_value=fr):
+         patch("app.google.auth_api.get_redis", return_value=fr):
         yield fr
     _fake_redis_instance = None
 
 
 async def _inject_state(state: str, user_id: str | None) -> str:
-    from app.api.auth_google import _store_google_state
+    from app.google.auth_api import _store_google_state
     await _store_google_state(state, user_id)
     return state
 
@@ -37,8 +37,8 @@ async def _inject_state(state: str, user_id: str | None) -> str:
 @pytest.mark.asyncio
 async def test_google_url_returns_oauth_url(client: AsyncClient, auth_headers: dict):
     """GET /auth/google/url returns an authorization URL when credentials are configured."""
-    with patch("app.api.auth_google.settings") as mock_settings, \
-         patch("app.api.auth_google.build_oauth_url", return_value=("https://accounts.google.com/o/oauth2/auth?mock=1", "state123")):
+    with patch("app.google.auth_api.settings") as mock_settings, \
+         patch("app.google.auth_api.build_oauth_url", return_value=("https://accounts.google.com/o/oauth2/auth?mock=1", "state123")):
         mock_settings.GOOGLE_CLIENT_ID = "test-client-id"
         mock_settings.GOOGLE_CLIENT_SECRET = "test-client-secret"
         mock_settings.ACCESS_TOKEN_EXPIRE_MINUTES = 1440
@@ -53,8 +53,8 @@ async def test_google_url_returns_oauth_url(client: AsyncClient, auth_headers: d
 @pytest.mark.asyncio
 async def test_google_url_stores_state_nonce(client: AsyncClient, auth_headers: dict):
     """GET /auth/google/url stores the state in Redis."""
-    with patch("app.api.auth_google.settings") as mock_settings, \
-         patch("app.api.auth_google.build_oauth_url", return_value=("https://accounts.google.com/mock", "nonce-abc")):
+    with patch("app.google.auth_api.settings") as mock_settings, \
+         patch("app.google.auth_api.build_oauth_url", return_value=("https://accounts.google.com/mock", "nonce-abc")):
         mock_settings.GOOGLE_CLIENT_ID = "test-client-id"
         mock_settings.GOOGLE_CLIENT_SECRET = "test-client-secret"
         mock_settings.ACCESS_TOKEN_EXPIRE_MINUTES = 1440
@@ -68,7 +68,7 @@ async def test_google_url_stores_state_nonce(client: AsyncClient, auth_headers: 
 @pytest.mark.asyncio
 async def test_google_url_without_credentials(client: AsyncClient, auth_headers: dict):
     """GET /auth/google/url returns 400 when GOOGLE_CLIENT_ID is not set."""
-    with patch("app.api.auth_google.settings") as mock_settings:
+    with patch("app.google.auth_api.settings") as mock_settings:
         mock_settings.GOOGLE_CLIENT_ID = ""
         mock_settings.GOOGLE_CLIENT_SECRET = ""
         resp = await client.get("/api/v1/auth/google/url", headers=auth_headers)
@@ -111,8 +111,8 @@ async def test_google_callback_state_consumed_once(client: AsyncClient, test_use
     mock_tokens = {"id_token": "fake", "refresh_token": "ref"}
     id_info = {"email": "onetime@example.com", "name": "One Time", "sub": "789"}
 
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", return_value=id_info):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", return_value=id_info):
         resp1 = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "valid-code", "state": state},
@@ -130,7 +130,7 @@ async def test_google_callback_state_consumed_once(client: AsyncClient, test_use
 @pytest.mark.asyncio
 async def test_google_callback_exchange_fails(client: AsyncClient, test_user: User, auth_headers: dict):
     state = await _inject_state("exchange-fail-state", str(test_user.id))
-    with patch("app.api.auth_google.exchange_code", side_effect=RuntimeError("bad code")):
+    with patch("app.google.auth_api.exchange_code", side_effect=RuntimeError("bad code")):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "bad-code", "state": state},
@@ -144,8 +144,8 @@ async def test_google_callback_exchange_fails(client: AsyncClient, test_user: Us
 async def test_google_callback_invalid_id_token(client: AsyncClient, test_user: User, auth_headers: dict):
     state = await _inject_state("invalid-token-state", str(test_user.id))
     mock_tokens = {"id_token": "fake", "refresh_token": "ref"}
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", side_effect=ValueError("bad token")):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", side_effect=ValueError("bad token")):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "valid-code", "state": state},
@@ -159,8 +159,8 @@ async def test_google_callback_invalid_id_token(client: AsyncClient, test_user: 
 async def test_google_callback_no_email(client: AsyncClient, test_user: User, auth_headers: dict):
     state = await _inject_state("no-email-state", str(test_user.id))
     mock_tokens = {"id_token": "fake", "refresh_token": "ref"}
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", return_value={"sub": "123"}):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", return_value={"sub": "123"}):
         resp = await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "valid-code", "state": state},
@@ -173,8 +173,8 @@ async def test_google_callback_no_email(client: AsyncClient, test_user: User, au
 async def _connect(client, state, headers, email, refresh_token="ref"):
     mock_tokens = {"id_token": "fake", "refresh_token": refresh_token}
     id_info = {"email": email, "name": "Google Person", "sub": "g-sub"}
-    with patch("app.api.auth_google.exchange_code", return_value=mock_tokens), \
-         patch("app.api.auth_google.google_id_token.verify_oauth2_token", return_value=id_info):
+    with patch("app.google.auth_api.exchange_code", return_value=mock_tokens), \
+         patch("app.google.auth_api.google_id_token.verify_oauth2_token", return_value=id_info):
         return await client.post(
             "/api/v1/auth/google/callback",
             json={"code": "valid-code", "state": state},

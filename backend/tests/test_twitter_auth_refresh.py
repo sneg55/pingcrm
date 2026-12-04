@@ -65,10 +65,10 @@ async def test_proactive_refresh_triggers_before_expiry(db: AsyncSession, test_u
     mock_redis = _mock_redis()
 
     with (
-        patch("app.integrations.twitter_auth.refresh_twitter_token", new=AsyncMock(return_value=new_tokens)),
+        patch("app.twitter.auth.refresh_twitter_token", new=AsyncMock(return_value=new_tokens)),
         patch("redis.from_url", return_value=mock_redis),
     ):
-        from app.integrations.twitter_auth import _user_bearer_headers
+        from app.twitter.auth import _user_bearer_headers
         headers = await _user_bearer_headers(test_user, db)
 
     assert headers is not None
@@ -96,10 +96,10 @@ async def test_refresh_success_stores_new_tokens(db: AsyncSession, test_user: Us
     mock_redis = _mock_redis()
 
     with (
-        patch("app.integrations.twitter_auth.refresh_twitter_token", new=AsyncMock(return_value=new_tokens)),
+        patch("app.twitter.auth.refresh_twitter_token", new=AsyncMock(return_value=new_tokens)),
         patch("redis.from_url", return_value=mock_redis),
     ):
-        from app.integrations.twitter_auth import _refresh_and_retry
+        from app.twitter.auth import _refresh_and_retry
         headers = await _refresh_and_retry(test_user, db)
 
     assert headers == {"Authorization": "Bearer fresh_access"}
@@ -127,10 +127,10 @@ async def test_refresh_401_clears_tokens_and_notifies(db: AsyncSession, test_use
     mock_redis = _mock_redis()
 
     with (
-        patch("app.integrations.twitter_auth.refresh_twitter_token", new=AsyncMock(side_effect=error)),
+        patch("app.twitter.auth.refresh_twitter_token", new=AsyncMock(side_effect=error)),
         patch("redis.from_url", return_value=mock_redis),
     ):
-        from app.integrations.twitter_auth import _refresh_and_retry
+        from app.twitter.auth import _refresh_and_retry
         result = await _refresh_and_retry(test_user, db)
 
     assert result is None
@@ -178,10 +178,10 @@ async def test_refresh_401_notification_deduped(db: AsyncSession, test_user: Use
     mock_redis = _mock_redis()
 
     with (
-        patch("app.integrations.twitter_auth.refresh_twitter_token", new=AsyncMock(side_effect=error)),
+        patch("app.twitter.auth.refresh_twitter_token", new=AsyncMock(side_effect=error)),
         patch("redis.from_url", return_value=mock_redis),
     ):
-        from app.integrations.twitter_auth import _refresh_and_retry
+        from app.twitter.auth import _refresh_and_retry
 
         # Reset tokens for second attempt
         test_user.twitter_access_token = "dead_access_2"
@@ -221,7 +221,7 @@ async def test_refresh_lock_prevents_concurrent(db: AsyncSession, test_user: Use
         patch("redis.from_url", return_value=mock_redis),
         patch("asyncio.sleep", new=AsyncMock()),
     ):
-        from app.integrations.twitter_auth import _refresh_and_retry
+        from app.twitter.auth import _refresh_and_retry
         headers = await _refresh_and_retry(test_user, db)
 
     # Should return the existing token after sleeping and re-reading
@@ -241,7 +241,7 @@ async def test_no_refresh_token_creates_notification(db: AsyncSession, test_user
     test_user.twitter_refresh_token = None
     await db.flush()
 
-    from app.integrations.twitter_auth import _refresh_and_retry
+    from app.twitter.auth import _refresh_and_retry
     result = await _refresh_and_retry(test_user, db)
 
     assert result is None
@@ -270,9 +270,9 @@ async def test_task_auth_failed_records_sync_failure(db: AsyncSession, test_user
     test_user.twitter_user_id = "tw_me_123"  # Must be set to skip /users/me call
     await db.flush()
 
-    import app.integrations.twitter_auth as twitter_auth_mod
-    from app.integrations.twitter import sync_twitter_dms
-    from app.services.sync_history import record_sync_start, record_sync_failure
+    import app.twitter.auth as twitter_auth_mod
+    from app.twitter.client import sync_twitter_dms
+    from app.sync.history import record_sync_start, record_sync_failure
 
     mock_headers = {"Authorization": "Bearer expired_tok"}
 
@@ -290,9 +290,9 @@ async def test_task_auth_failed_records_sync_failure(db: AsyncSession, test_user
     # Simulate the task's 401 handling: sync_twitter_dms raises 401, _refresh_and_retry returns None
     # Patch _refresh_and_retry on the module so both direct and module-level calls see the mock.
     with (
-        patch("app.integrations.twitter_dms.fetch_dm_conversations", new=AsyncMock(side_effect=http_error)),
+        patch("app.twitter.dms.fetch_dm_conversations", new=AsyncMock(side_effect=http_error)),
         patch.object(twitter_auth_mod, "_refresh_and_retry", mock_refresh),
-        patch("app.integrations.twitter_dms._refresh_and_retry", mock_refresh),
+        patch("app.twitter.dms._refresh_and_retry", mock_refresh),
     ):
         # Replicate the task's inner try/except logic (mirrors sync_twitter_dms_for_user)
         try:

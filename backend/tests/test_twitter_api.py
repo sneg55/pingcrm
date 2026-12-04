@@ -28,7 +28,7 @@ def _patch_twitter_redis():
     global _fake_redis_instance
     fr = fakeredis.aioredis.FakeRedis(decode_responses=True)
     _fake_redis_instance = fr
-    with patch("app.api.twitter.get_redis", return_value=fr), \
+    with patch("app.twitter.api.get_redis", return_value=fr), \
          patch("app.core.redis.get_redis", return_value=fr):
         yield fr
     _fake_redis_instance = None
@@ -41,7 +41,7 @@ def _patch_twitter_redis():
 
 async def _seed_pkce_store(state: str, verifier: str, user_id: str) -> None:
     """Insert a PKCE entry into Redis so callback tests can use it."""
-    from app.api.twitter import _store_pkce
+    from app.twitter.api import _store_pkce
     await _store_pkce(state, verifier, user_id)
 
 
@@ -58,11 +58,11 @@ async def test_get_twitter_url_returns_url_and_state(
     """URL endpoint returns a Twitter auth URL and a state token."""
     with (
         patch(
-            "app.api.twitter.generate_pkce_pair",
+            "app.twitter.api.generate_pkce_pair",
             return_value=("test_verifier_abc123", "test_challenge_xyz"),
         ),
         patch(
-            "app.api.twitter.build_twitter_oauth2_url",
+            "app.twitter.api.build_twitter_oauth2_url",
             return_value="https://twitter.com/i/oauth2/authorize?mock=1",
         ) as mock_build_url,
     ):
@@ -97,11 +97,11 @@ async def test_get_twitter_url_stores_pkce_entry(
     """URL endpoint stores PKCE verifier in Redis keyed by state."""
     with (
         patch(
-            "app.api.twitter.generate_pkce_pair",
+            "app.twitter.api.generate_pkce_pair",
             return_value=("my_verifier", "my_challenge"),
         ),
         patch(
-            "app.api.twitter.build_twitter_oauth2_url",
+            "app.twitter.api.build_twitter_oauth2_url",
             return_value="https://twitter.com/i/oauth2/authorize?mock=1",
         ),
     ):
@@ -131,9 +131,9 @@ async def test_get_twitter_url_each_call_generates_unique_state(
 ):
     """URL endpoint generates a fresh unique state on every call."""
     with (
-        patch("app.api.twitter.generate_pkce_pair", return_value=("v", "c")),
+        patch("app.twitter.api.generate_pkce_pair", return_value=("v", "c")),
         patch(
-            "app.api.twitter.build_twitter_oauth2_url",
+            "app.twitter.api.build_twitter_oauth2_url",
             return_value="https://twitter.com/i/oauth2/authorize",
         ),
     ):
@@ -167,7 +167,7 @@ async def test_callback_exchanges_code_and_returns_connected(
     }
 
     with patch(
-        "app.api.twitter.exchange_twitter_code",
+        "app.twitter.api.exchange_twitter_code",
         new=AsyncMock(return_value=mock_tokens),
     ) as mock_exchange:
         response = await client.post(
@@ -201,7 +201,7 @@ async def test_callback_without_refresh_token_succeeds(
     }
 
     with patch(
-        "app.api.twitter.exchange_twitter_code",
+        "app.twitter.api.exchange_twitter_code",
         new=AsyncMock(return_value=mock_tokens),
     ):
         response = await client.post(
@@ -261,7 +261,7 @@ async def test_callback_exchange_failure_returns_400(
     await _seed_pkce_store(state, "verifier", str(test_user.id))
 
     with patch(
-        "app.api.twitter.exchange_twitter_code",
+        "app.twitter.api.exchange_twitter_code",
         new=AsyncMock(side_effect=RuntimeError("Twitter API unreachable")),
     ):
         response = await client.post(
@@ -297,7 +297,7 @@ async def test_callback_state_consumed_after_successful_use(
     mock_tokens = {"access_token": "tok", "token_type": "bearer"}
 
     with patch(
-        "app.api.twitter.exchange_twitter_code",
+        "app.twitter.api.exchange_twitter_code",
         new=AsyncMock(return_value=mock_tokens),
     ):
         first = await client.post(

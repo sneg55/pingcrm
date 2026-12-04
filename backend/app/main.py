@@ -15,27 +15,27 @@ from app.core.logging_config import setup_logging
 from app.core.static_paths import AVATARS_DIR, STATIC_DIR
 from app.core.middleware import NoStoreCacheMiddleware, RequestCorrelationMiddleware
 from app.core.version import APP_VERSION
-from app.api.auth import router as auth_router
-from app.api.auth_google import router as auth_google_router
-from app.api.contacts import router as contacts_router
-from app.api.identity import router as identity_router
-from app.api.interactions import router as interactions_router
-from app.api.suggestions import router as suggestions_router
-from app.api.telegram import router as telegram_router
-from app.api.notifications import router as notifications_router
-from app.api.twitter import router as twitter_router
-from app.api.organizations import router as organizations_router
-from app.api.settings import router as settings_router
-from app.api.linkedin import router as linkedin_router
-from app.api.activity import router as activity_router
-from app.api.extension import router as extension_router
-from app.api.sync_history import router as sync_history_router
-from app.api.whatsapp import router as whatsapp_router
-from app.api.meta import router as meta_router
-from app.api.twitter_cookies import router as twitter_cookies_router
-from app.api.map import router as map_router
-from app.api.organizations_duplicates import router as org_duplicates_router
-from app.api.version import router as version_router
+from app.auth.api import router as auth_router
+from app.google.auth_api import router as auth_google_router
+from app.contacts.api import router as contacts_router
+from app.identity.api import router as identity_router
+from app.interactions.api import router as interactions_router
+from app.followups.api import router as suggestions_router
+from app.telegram.api import router as telegram_router
+from app.notifications.api import router as notifications_router
+from app.twitter.api import router as twitter_router
+from app.organizations.api import router as organizations_router
+from app.settings.api import router as settings_router
+from app.linkedin.api import router as linkedin_router
+from app.activity.api import router as activity_router
+from app.extension.api import router as extension_router
+from app.sync.history_api import router as sync_history_router
+from app.whatsapp.api import router as whatsapp_router
+from app.meta.api import router as meta_router
+from app.twitter.cookies_api import router as twitter_cookies_router
+from app.geocoding.map_api import router as map_router
+from app.organizations.duplicates_api import router as org_duplicates_router
+from app.version.api import router as version_router
 
 setup_logging()
 logger = logging.getLogger(__name__)

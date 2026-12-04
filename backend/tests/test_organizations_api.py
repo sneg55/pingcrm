@@ -495,7 +495,7 @@ async def test_auto_create_org_handles_duplicate_names(
 
     # Mock the AI extractor to return the duplicate company name
     with patch(
-        "app.services.bio_extractor.extract_from_bios",
+        "app.contacts.bio_extractor.extract_from_bios",
         new_callable=AsyncMock,
         return_value={"company": company_name},
     ):

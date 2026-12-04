@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.contact import Contact
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.bio_refresh import refresh_contact_bios
+from app.contacts.bio_refresh import refresh_contact_bios
 
 
 # ---------------------------------------------------------------------------
@@ -77,11 +77,11 @@ async def test_twitter_bio_change_detected(db: AsyncSession, bio_user: User):
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -106,11 +106,11 @@ async def test_twitter_bio_no_change(db: AsyncSession, bio_user: User):
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -136,11 +136,11 @@ async def test_notification_created_on_bio_change(db: AsyncSession, bio_user: Us
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -175,11 +175,11 @@ async def test_no_notification_when_first_bio_set(db: AsyncSession, bio_user: Us
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -205,7 +205,7 @@ async def test_missing_twitter_handle_skipped(db: AsyncSession, bio_user: User):
     await db.flush()
 
     with patch(
-        "app.integrations.bird.fetch_user_profile_bird",
+        "app.twitter.bird.fetch_user_profile_bird",
         new=AsyncMock(side_effect=RuntimeError("should not be called")),
     ):
         result = await refresh_contact_bios(contact, bio_user, db)
@@ -226,7 +226,7 @@ async def test_twitter_api_error_handled_gracefully(db: AsyncSession, bio_user: 
     await db.flush()
 
     with patch(
-        "app.integrations.bird.fetch_user_profile_bird",
+        "app.twitter.bird.fetch_user_profile_bird",
         new=AsyncMock(side_effect=Exception("network error")),
     ):
         result = await refresh_contact_bios(contact, bio_user, db)
@@ -255,11 +255,11 @@ async def test_twitter_location_updated_from_profile(db: AsyncSession, bio_user:
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -287,11 +287,11 @@ async def test_twitter_avatar_downloaded_when_missing(db: AsyncSession, bio_user
 
     with (
         patch(
-            "app.integrations.bird.fetch_user_profile_bird",
+            "app.twitter.bird.fetch_user_profile_bird",
             new=AsyncMock(return_value=(fake_profile, None)),
         ),
         patch(
-            "app.integrations.twitter.download_twitter_avatar",
+            "app.twitter.client.download_twitter_avatar",
             new=AsyncMock(return_value="/media/avatars/avatar.jpg"),
         ),
     ):

@@ -16,7 +16,7 @@ from app.models.contact import Contact
 from app.models.follow_up import FollowUpSuggestion
 from app.models.interaction import Interaction
 from app.models.user import User
-from app.services.followup_engine import generate_suggestions
+from app.followups.engine import generate_suggestions
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +28,7 @@ MOCK_MESSAGE = "Hey, checking in!"
 
 def _patch_compose():
     return patch(
-        "app.services.followup_engine.compose_followup_message",
+        "app.followups.engine.compose_followup_message",
         new_callable=AsyncMock,
         return_value=MOCK_MESSAGE,
     )

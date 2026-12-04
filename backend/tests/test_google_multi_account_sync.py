@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.gmail import sync_gmail_for_user
-from app.integrations.google_calendar import sync_calendar_events
+from app.google.gmail import sync_gmail_for_user
+from app.google.calendar_client import sync_calendar_events
 from app.models.contact import Contact
 from app.models.google_account import GoogleAccount
 from app.models.interaction import Interaction
@@ -80,7 +80,7 @@ async def test_gmail_outbound_from_linked_account_is_outbound_to_counterpart(db:
     own_primary = await _contact(db, user, "a@example.com", "Self Primary")
     service = _gmail_service([_thread("t1", "g@gmail.com", "bob@x.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service):
+    with patch("app.google.gmail._build_gmail_service", return_value=service):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -101,7 +101,7 @@ async def test_gmail_mail_between_own_mailboxes_matches_no_contact(db: AsyncSess
     await _contact(db, user, "h@gmail.com", "Self H")
     service = _gmail_service([_thread("t1", "g@gmail.com", "h@gmail.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service):
+    with patch("app.google.gmail._build_gmail_service", return_value=service):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 0
@@ -120,7 +120,7 @@ async def test_gmail_syncs_every_linked_account(db: AsyncSession, test_user: Use
         "tok-h": _gmail_service([_thread("th", "carol@x.com", "h@gmail.com")]),
     }
 
-    with patch("app.integrations.gmail._build_gmail_service", side_effect=lambda tok: services[tok]) as build:
+    with patch("app.google.gmail._build_gmail_service", side_effect=lambda tok: services[tok]) as build:
         count = await sync_gmail_for_user(user, db)
 
     assert sorted(c.args[0] for c in build.call_args_list) == ["tok-g", "tok-h"]
@@ -140,7 +140,7 @@ async def test_gmail_one_failing_account_does_not_stop_the_next(db: AsyncSession
             raise RuntimeError("revoked")
         return good
 
-    with patch("app.integrations.gmail._build_gmail_service", side_effect=build):
+    with patch("app.google.gmail._build_gmail_service", side_effect=build):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -152,7 +152,7 @@ async def test_gmail_legacy_token_without_linked_accounts_uses_user_email(db: As
     bob = await _contact(db, user, "bob@x.com", "Bob")
     service = _gmail_service([_thread("t1", "a@example.com", "bob@x.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service) as build:
+    with patch("app.google.gmail._build_gmail_service", return_value=service) as build:
         count = await sync_gmail_for_user(user, db)
 
     build.assert_called_once_with("tok-legacy")
@@ -184,7 +184,7 @@ async def test_calendar_excludes_linked_account_address_from_attendees(db: Async
     user = await _make_user(db, test_user, [("g@gmail.com", "tok-g")], "tok-g")
     service = _calendar_service([_event(["g@gmail.com", "bob@x.com"])])
 
-    with patch("app.integrations.google_calendar._build_calendar_service", return_value=service):
+    with patch("app.google.calendar_client._build_calendar_service", return_value=service):
         result = await sync_calendar_events(user, db)
 
     assert result["new_contacts"] == 1
@@ -205,7 +205,7 @@ async def test_calendar_syncs_every_linked_account_and_sums_results(db: AsyncSes
     }
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         side_effect=lambda tok: services[tok],
     ) as build:
         result = await sync_calendar_events(user, db)
@@ -219,7 +219,7 @@ async def test_calendar_legacy_token_without_linked_accounts_uses_user_email(db:
     user = await _make_user(db, test_user, [], "tok-legacy")
     service = _calendar_service([_event(["a@example.com", "bob@x.com"])])
 
-    with patch("app.integrations.google_calendar._build_calendar_service", return_value=service) as build:
+    with patch("app.google.calendar_client._build_calendar_service", return_value=service) as build:
         result = await sync_calendar_events(user, db)
 
     build.assert_called_once_with("tok-legacy")
@@ -234,7 +234,7 @@ async def test_gmail_bcc_to_login_email_address_is_recognized_from_other_mailbox
     await db.commit()
     service = _gmail_service([_thread("t1", "g@gmail.com", "a+abc1234@example.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service):
+    with patch("app.google.gmail._build_gmail_service", return_value=service):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -250,7 +250,7 @@ async def test_gmail_bcc_to_mailbox_address_is_recognized(db: AsyncSession, test
     await db.commit()
     service = _gmail_service([_thread("t1", "g@gmail.com", "g+abc1234@gmail.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service):
+    with patch("app.google.gmail._build_gmail_service", return_value=service):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -267,7 +267,7 @@ async def test_gmail_same_rfc_message_id_in_two_mailboxes_creates_one_interactio
         "tok-h": _gmail_service([_thread("th", "bob@x.com", "g@gmail.com, h@gmail.com", rfc_id="<abc@x.com>")]),
     }
 
-    with patch("app.integrations.gmail._build_gmail_service", side_effect=lambda tok: services[tok]):
+    with patch("app.google.gmail._build_gmail_service", side_effect=lambda tok: services[tok]):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -283,10 +283,10 @@ async def test_gmail_rfc_message_id_dedups_against_previously_flushed_interactio
     first = _gmail_service([_thread("t1", "bob@x.com", "g@gmail.com", rfc_id="<abc@x.com>")])
     second = _gmail_service([_thread("t2", "bob@x.com", "g@gmail.com", rfc_id="<abc@x.com>")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=first):
+    with patch("app.google.gmail._build_gmail_service", return_value=first):
         assert await sync_gmail_for_user(user, db) == 1
     await db.commit()
-    with patch("app.integrations.gmail._build_gmail_service", return_value=second):
+    with patch("app.google.gmail._build_gmail_service", return_value=second):
         assert await sync_gmail_for_user(user, db) == 0
 
 
@@ -296,7 +296,7 @@ async def test_gmail_message_without_rfc_header_still_syncs(db: AsyncSession, te
     await _contact(db, user, "bob@x.com", "Bob")
     service = _gmail_service([_thread("t1", "bob@x.com", "g@gmail.com")])
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=service):
+    with patch("app.google.gmail._build_gmail_service", return_value=service):
         count = await sync_gmail_for_user(user, db)
 
     assert count == 1
@@ -329,7 +329,7 @@ async def test_gmail_backfills_rfc_id_on_existing_interaction_and_dedups_second_
         "tok-g": _gmail_service([_thread("x2", "bob@x.com", "a@example.com", rfc_id="<r@x.com>")]),
     }
 
-    with patch("app.integrations.gmail._build_gmail_service", side_effect=lambda tok: services[tok]):
+    with patch("app.google.gmail._build_gmail_service", side_effect=lambda tok: services[tok]):
         await sync_gmail_for_user(user, db)
 
     rows = (await db.execute(select(Interaction))).scalars().all()

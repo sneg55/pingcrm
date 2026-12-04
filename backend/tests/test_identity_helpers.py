@@ -9,7 +9,7 @@ from app.models.user import User
 from dataclasses import dataclass, field
 from typing import Optional
 
-from app.services.identity_resolution import (
+from app.identity.resolution import (
     _compute_adaptive_score,
     _email_domain_match,
     _name_similarity,

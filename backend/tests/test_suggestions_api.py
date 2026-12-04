@@ -79,7 +79,7 @@ async def test_generate_returns_generated_suggestions(
     ]
 
     with patch(
-        "app.services.followup_engine.generate_suggestions",
+        "app.followups.engine.generate_suggestions",
         new=AsyncMock(return_value=mock_suggestions),
     ) as mock_generate:
         response = await client.post(
@@ -102,7 +102,7 @@ async def test_generate_returns_empty_when_no_suggestions(
 ):
     """generate endpoint returns empty list when engine produces nothing."""
     with patch(
-        "app.services.followup_engine.generate_suggestions",
+        "app.followups.engine.generate_suggestions",
         new=AsyncMock(return_value=[]),
     ):
         response = await client.post(
@@ -146,7 +146,7 @@ async def test_generate_multiple_suggestions(
     ]
 
     with patch(
-        "app.services.followup_engine.generate_suggestions",
+        "app.followups.engine.generate_suggestions",
         new=AsyncMock(return_value=mock_suggestions),
     ):
         response = await client.post(
@@ -175,10 +175,10 @@ async def test_generate_recalculates_scores_when_all_zero(
 
     mock_calculate = AsyncMock()
     with patch(
-        "app.services.scoring.calculate_score",
+        "app.scoring.service.calculate_score",
         new=mock_calculate,
     ), patch(
-        "app.services.followup_engine.generate_suggestions",
+        "app.followups.engine.generate_suggestions",
         new=AsyncMock(return_value=[]),
     ):
         response = await client.post(
@@ -395,7 +395,7 @@ async def test_digest_returns_weekly_suggestions(
     ]
 
     with patch(
-        "app.services.followup_engine.get_weekly_digest",
+        "app.followups.engine.get_weekly_digest",
         new=AsyncMock(return_value=mock_suggestions),
     ):
         response = await client.get("/api/v1/suggestions/digest", headers=auth_headers)
@@ -414,7 +414,7 @@ async def test_digest_empty_result(
 ):
     """digest endpoint returns empty list when no digest suggestions."""
     with patch(
-        "app.services.followup_engine.get_weekly_digest",
+        "app.followups.engine.get_weekly_digest",
         new=AsyncMock(return_value=[]),
     ):
         response = await client.get("/api/v1/suggestions/digest", headers=auth_headers)
@@ -735,7 +735,7 @@ async def test_regenerate_suggestion(
 ):
     """POST /suggestions/{id}/regenerate returns a new AI-generated message."""
     with patch(
-        "app.services.message_composer.compose_followup_message",
+        "app.followups.composer.compose_followup_message",
         new=AsyncMock(return_value="Fresh AI-generated message"),
     ):
         resp = await client.post(
@@ -772,7 +772,7 @@ async def test_regenerate_suggestion_uses_existing_channel(
 ):
     """POST /suggestions/{id}/regenerate falls back to existing channel when none specified."""
     with patch(
-        "app.services.message_composer.compose_followup_message",
+        "app.followups.composer.compose_followup_message",
         new=AsyncMock(return_value="Regenerated with default channel"),
     ):
         resp = await client.post(
@@ -801,7 +801,7 @@ async def test_regenerate_pool_b_sets_revival_context(
     await db.refresh(pool_b_suggestion)
 
     mock_compose = AsyncMock(return_value="Revival message for John")
-    with patch("app.services.message_composer.compose_followup_message", new=mock_compose):
+    with patch("app.followups.composer.compose_followup_message", new=mock_compose):
         response = await client.post(
             f"/api/v1/suggestions/{pool_b_suggestion.id}/regenerate",
             json={},
@@ -827,7 +827,7 @@ async def test_regenerate_persists_new_message_in_db(
 ) -> None:
     """POST /suggestions/{id}/regenerate stores the returned message, confirmed via response."""
     with patch(
-        "app.services.message_composer.compose_followup_message",
+        "app.followups.composer.compose_followup_message",
         new=AsyncMock(return_value="Persisted AI draft"),
     ):
         response = await client.post(
@@ -842,7 +842,7 @@ async def test_regenerate_persists_new_message_in_db(
 
     # A second regenerate call should still return the updated message
     with patch(
-        "app.services.message_composer.compose_followup_message",
+        "app.followups.composer.compose_followup_message",
         new=AsyncMock(return_value="Second draft"),
     ):
         response2 = await client.post(

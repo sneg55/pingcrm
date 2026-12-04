@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contact import Contact
-from app.services.contact_search import build_contact_filter_query
+from app.contacts.search import build_contact_filter_query
 from mcp_server.server import mcp_app
 from mcp_server.context import require_user_id
 from mcp_server.db import get_session

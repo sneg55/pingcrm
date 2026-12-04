@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.notifications import (
+from app.notifications.service import (
     create_notification,
     notify_detected_event,
     notify_new_suggestions,

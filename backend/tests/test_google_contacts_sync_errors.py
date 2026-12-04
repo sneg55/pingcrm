@@ -1,7 +1,7 @@
 """Tests for Google Contacts sync error handling and notification details."""
 import pytest
 
-from app.integrations.google_contacts import _extract_contact_fields, _name_from_email
+from app.google.contacts_client import _extract_contact_fields, _name_from_email
 
 
 class TestExtractContactFields:

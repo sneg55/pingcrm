@@ -2,7 +2,7 @@ import pytest
 from app.core.celery_app import celery_app
 
 # Import tasks module to trigger registration
-import app.services.tasks  # noqa: F401
+import app.tasks.registry  # noqa: F401
 
 
 def test_celery_task_registry():
@@ -59,7 +59,7 @@ def test_no_duplicate_celery_task_names():
     where a task was registered twice under the same name, causing silent
     overrides and unpredictable execution.
     """
-    import app.services.tasks  # noqa: F401 — trigger registration
+    import app.tasks.registry  # noqa: F401 — trigger registration
 
     app_tasks = [name for name in celery_app.tasks if name.startswith("app.services.tasks.")]
     duplicates = [name for name in app_tasks if app_tasks.count(name) > 1]
@@ -72,7 +72,7 @@ def test_all_tasks_registered():
     If this count drops below 15 it likely means a task module failed to import
     and tasks were silently dropped from the registry.
     """
-    import app.services.tasks  # noqa: F401 — trigger registration
+    import app.tasks.registry  # noqa: F401 — trigger registration
 
     app_tasks = sorted(name for name in celery_app.tasks if name.startswith("app.services.tasks."))
     assert len(app_tasks) >= 15, (

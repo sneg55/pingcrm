@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import create_access_token
-from app.integrations.gmail import sync_contact_emails
+from app.google.gmail import sync_contact_emails
 from app.models.contact import Contact
 from app.models.interaction import Interaction
 from app.models.user import User
@@ -71,7 +71,7 @@ async def test_sync_contact_emails_creates_interactions(db: AsyncSession, test_u
 
     mock_threads.get.side_effect = get_thread
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=mock_service):
+    with patch("app.google.gmail._build_gmail_service", return_value=mock_service):
         count = await sync_contact_emails(test_user, test_contact, db)
 
     assert count == 2
@@ -123,7 +123,7 @@ async def test_sync_contact_emails_idempotent(db: AsyncSession, test_user: User,
     mock_threads.list.return_value.execute.return_value = {"threads": [{"id": "t1"}]}
     mock_threads.get.return_value.execute.return_value = thread
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=mock_service):
+    with patch("app.google.gmail._build_gmail_service", return_value=mock_service):
         count1 = await sync_contact_emails(test_user, test_contact, db)
         count2 = await sync_contact_emails(test_user, test_contact, db)
 
@@ -153,7 +153,7 @@ async def test_sync_contact_emails_updates_last_interaction(db: AsyncSession, te
     mock_threads.list.return_value.execute.return_value = {"threads": [{"id": "t1"}]}
     mock_threads.get.return_value.execute.return_value = thread
 
-    with patch("app.integrations.gmail._build_gmail_service", return_value=mock_service):
+    with patch("app.google.gmail._build_gmail_service", return_value=mock_service):
         await sync_contact_emails(test_user, test_contact, db)
 
     await db.refresh(test_contact)
@@ -215,10 +215,10 @@ async def test_sync_emails_endpoint_success(
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch(
-        "app.integrations.gmail.sync_contact_emails",
+        "app.google.gmail.sync_contact_emails",
         new=AsyncMock(return_value=3),
     ) as mock_sync, patch(
-        "app.api.contacts_routes.sync.get_redis",
+        "app.contacts.routes.sync.get_redis",
     ) as mock_redis:
         mock_r = AsyncMock()
         mock_r.exists.return_value = False
@@ -247,7 +247,7 @@ async def test_sync_emails_endpoint_rate_limited(
     token = create_access_token(data={"sub": str(test_user.id)})
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("app.api.contacts_routes.sync.get_redis") as mock_redis:
+    with patch("app.contacts.routes.sync.get_redis") as mock_redis:
         mock_r = AsyncMock()
         mock_r.exists.return_value = True  # cache hit
         mock_redis.return_value = mock_r
@@ -279,7 +279,7 @@ async def test_gmail_sync_dispatches_task(
     token = create_access_token(data={"sub": str(test_user.id)})
     headers = {"Authorization": f"Bearer {token}"}
 
-    with patch("app.services.tasks.sync_gmail_for_user") as mock_task:
+    with patch("app.tasks.registry.sync_gmail_for_user") as mock_task:
         mock_task.delay.return_value = None
         resp = await client.post("/api/v1/contacts/sync/gmail", headers=headers)
 

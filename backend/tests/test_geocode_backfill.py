@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.contact import Contact
-from app.services.task_jobs.geocoding import _do_backfill
+from app.geocoding.tasks import _do_backfill
 
 
 @pytest.mark.asyncio
@@ -29,7 +29,7 @@ async def test_backfill_enqueues_only_ungeocoded(db_session, user_factory):
     mock_task.delay = MagicMock()
 
     with patch(
-        "app.services.task_jobs.geocoding.geocode_contact", mock_task
+        "app.geocoding.tasks.geocode_contact", mock_task
     ):
         await _do_backfill(db_session)
 

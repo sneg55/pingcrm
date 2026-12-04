@@ -26,10 +26,10 @@ async def test_version_returns_cached_status(
         "fetched_at": datetime(2026, 5, 12, tzinfo=timezone.utc).isoformat(),
     }))
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
 
     resp = await client.get("/api/v1/version", headers=auth_headers)
@@ -52,14 +52,14 @@ async def test_version_empty_cache_enqueues_refresh(
     fake_redis = AsyncMock()
     fake_redis.get = AsyncMock(return_value=None)
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
 
     fake_task = MagicMock()
-    monkeypatch.setattr("app.api.version.check_for_updates", fake_task)
+    monkeypatch.setattr("app.version.api.check_for_updates", fake_task)
 
     resp = await client.get("/api/v1/version", headers=auth_headers)
 
@@ -75,14 +75,14 @@ async def test_version_empty_cache_with_failure_marker_does_not_enqueue(
     fake_redis = AsyncMock()
     fake_redis.get = AsyncMock(side_effect=[None, b"1"])
     monkeypatch.setattr(
-        "app.services.version_checker.get_redis", lambda: fake_redis
+        "app.version.checker.get_redis", lambda: fake_redis
     )
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
 
     fake_task = MagicMock()
-    monkeypatch.setattr("app.api.version.check_for_updates", fake_task)
+    monkeypatch.setattr("app.version.api.check_for_updates", fake_task)
 
     resp = await client.get("/api/v1/version", headers=auth_headers)
 
@@ -94,9 +94,9 @@ async def test_version_empty_cache_with_failure_marker_does_not_enqueue(
 async def test_version_disabled(
     client: AsyncClient, auth_headers: dict, monkeypatch
 ):
-    monkeypatch.setattr("app.services.version_checker.settings.DISABLE_UPDATE_CHECK", "1")
+    monkeypatch.setattr("app.version.checker.settings.DISABLE_UPDATE_CHECK", "1")
     monkeypatch.setattr(
-        "app.services.version_checker.APP_VERSION", "v1.6.0"
+        "app.version.checker.APP_VERSION", "v1.6.0"
     )
     resp = await client.get("/api/v1/version", headers=auth_headers)
     assert resp.status_code == 200

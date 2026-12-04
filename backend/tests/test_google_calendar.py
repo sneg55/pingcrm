@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.google_calendar import (
+from app.google.calendar_client import (
     _extract_attendee_emails,
     _extract_name_from_email,
     _extract_name_from_summary,
@@ -166,7 +166,7 @@ async def test_sync_creates_interactions_from_events(db: AsyncSession, test_user
     mock_service = _mock_calendar_service(events)
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=mock_service,
     ):
         result = await sync_calendar_events(test_user, db)
@@ -207,7 +207,7 @@ async def test_sync_extracts_contact_names_from_attendees(db: AsyncSession, test
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         await sync_calendar_events(test_user, db)
@@ -243,7 +243,7 @@ async def test_sync_skips_events_with_no_attendees(db: AsyncSession, test_user: 
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         result = await sync_calendar_events(test_user, db)
@@ -275,7 +275,7 @@ async def test_sync_skips_cancelled_events(db: AsyncSession, test_user: User):
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         result = await sync_calendar_events(test_user, db)
@@ -328,7 +328,7 @@ async def test_sync_does_not_create_duplicate_contact(db: AsyncSession, test_use
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         result = await sync_calendar_events(test_user, db)
@@ -380,7 +380,7 @@ async def test_sync_updates_last_interaction_at(db: AsyncSession, test_user: Use
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         await sync_calendar_events(test_user, db)
@@ -405,7 +405,7 @@ async def test_sync_handles_api_error_gracefully(db: AsyncSession, test_user: Us
     ) = Exception("Google API error: 401 Unauthorized")
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=mock_service,
     ):
         with pytest.raises(Exception, match="Google API error"):
@@ -436,7 +436,7 @@ async def test_sync_multi_attendee_event_creates_multiple_contacts(
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         result = await sync_calendar_events(test_user, db)
@@ -480,7 +480,7 @@ async def test_sync_backfills_name_on_existing_nameless_contact(
     ]
 
     with patch(
-        "app.integrations.google_calendar._build_calendar_service",
+        "app.google.calendar_client._build_calendar_service",
         return_value=_mock_calendar_service(events),
     ):
         await sync_calendar_events(test_user, db)

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.digest_email import _build_html, _format_date
+from app.notifications.digest_email import _build_html, _format_date
 
 
 def test_format_date_none():
