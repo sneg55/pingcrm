@@ -124,7 +124,7 @@ async def sync_telegram_bios(
         exclude_2nd_tier: If True, skip contacts tagged "2nd tier".
         stale_days: Only recheck contacts whose bio was last checked more than this many days ago.
     """
-    from app.models.notification import Notification
+    from app.models import Interaction, Notification
     from telethon.tl.functions.users import GetFullUserRequest
 
     if not user.telegram_session:
