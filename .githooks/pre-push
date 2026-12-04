@@ -85,6 +85,12 @@ if $RUN_FRONTEND; then
   cd ..
 fi
 
+echo ""
+echo "━━━ File length ratchet ━━━"
+if ! python3 .github/scripts/check_file_length.py; then
+  FAILED=true
+fi
+
 if ! $RUN_BACKEND && ! $RUN_FRONTEND; then
   echo "No backend/frontend changes — skipping tests."
 fi

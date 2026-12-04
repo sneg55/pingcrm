@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "pyright-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(/backend/openapi.json)",
+      "Read(/**/node_modules/**)",
+      "Read(/**/.next/**)",
+      "Read(/docs/build/**)",
+      "Read(/docs/.docusaurus/**)",
+      "Read(/**/__pycache__/**)",
+      "Read(/**/coverage/**)",
+      "Read(/backend/static/avatars/**)",
+      "Read(/**/*.min.js)",
+      "Read(/**/*.map)"
+    ]
+  }
+}
